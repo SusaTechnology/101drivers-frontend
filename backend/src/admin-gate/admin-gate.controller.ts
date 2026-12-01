@@ -35,6 +35,22 @@ export class UnlockGateDto {
 export class AdminGateController {
   constructor(private readonly adminGateService: AdminGateService) {}
 
+  /**
+   * HOST-ONLY gate cookie options — deliberately NOT the shared auth
+   * options' Domain=.<root domain> (see cors-cookie.util). A Set-Cookie
+   * whose Domain doesn't match the responding host (e.g. an /api proxy on
+   * 101drivers.com) is SILENTLY DROPPED by the browser, so the door would
+   * relock on every reload. The gate cookie only ever needs to travel
+   * back to the API host that set it — a host-only cookie does exactly
+   * that, on every shape of deployment. Policy is otherwise the shared
+   * one (httpOnly/secure/sameSite/maxAge).
+   */
+  private gateCookieOptions(req: Request) {
+    const { domain: _gateCookieDomain, ...options } =
+      getCookieOptionsFromRequest(req);
+    return options;
+  }
+
   /** Validate a ?key= access key and set the 30-day gate cookie. */
   @Post("unlock")
   unlock(
@@ -46,26 +62,15 @@ export class AdminGateController {
       throw new UnauthorizedException("Invalid access key");
     }
 
-    // HOST-ONLY gate cookies — deliberately NOT the shared auth options'
-    // Domain=.<root domain> (see cors-cookie.util). A Set-Cookie whose
-    // Domain doesn't match the responding host (e.g. an /api proxy on
-    // 101drivers.com) is SILENTLY DROPPED by the browser, so the door
-    // would relock on every reload.
-    // The gate cookie only ever needs to travel back to the API host that
-    // set it — a host-only cookie does exactly that, on every shape of
-    // deployment. Policy is otherwise the shared one (httpOnly/secure/
-    // sameSite/maxAge).
-    const { domain: _gateCookieDomain, ...options } =
-      getCookieOptionsFromRequest(req);
     const { name, value, maxAgeMs } = this.adminGateService.issueCookie();
 
     // The real gate — httpOnly, JavaScript never sees it.
-    res.cookie(name, value, { ...options, maxAge: maxAgeMs });
+    res.cookie(name, value, { ...this.gateCookieOptions(req), maxAge: maxAgeMs });
     // Same-origin UX mirror — lets a same-origin SPA answer "is the door
     // open?" without a network probe. Cross-origin deployments (API on a
     // different host) simply never read this cookie and use /status.
     res.cookie(ADMIN_GATE_MIRROR_COOKIE, "1", {
-      ...options,
+      ...this.gateCookieOptions(req),
       httpOnly: false,
       maxAge: maxAgeMs,
     });
@@ -85,9 +90,19 @@ export class AdminGateController {
    *   1. the httpOnly admin_gate cookie (primary), or
    *   2. the x-admin-gate-token header carrying the signed value the SPA
    *      stored at unlock time (fallback for cookie-blocked browsers).
+   *
+   * This is also the ONE request every admin visit makes, so it doubles
+   * as the sliding-renewal point: a valid but aging credential (< 15 days
+   * left) is silently replaced with a fresh 30-day cookie + mirror cookie
+   * (and a fresh gateToken for cookie-blocked browsers). The key itself is
+   * only ever needed ONCE per browser; from then on, simply visiting the
+   * admin area keeps the door open.
    */
   @Get("status")
-  status(@Req() req: Request) {
+  status(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response
+  ) {
     const cookies = (
       req as unknown as { cookies?: Record<string, string | undefined> }
     ).cookies;
@@ -95,15 +110,37 @@ export class AdminGateController {
       req as unknown as { headers?: Record<string, unknown> }
     ).headers;
     const headerToken = headers?.["x-admin-gate-token"];
+    const cookieValue = cookies?.[ADMIN_GATE_COOKIE];
+    const tokenValue = typeof headerToken === "string" ? headerToken : undefined;
 
     const valid =
-      this.adminGateService.isCookieValid(cookies?.[ADMIN_GATE_COOKIE]) ||
-      (typeof headerToken === "string" &&
-        this.adminGateService.isCookieValid(headerToken));
+      this.adminGateService.isCookieValid(cookieValue) ||
+      (tokenValue !== undefined &&
+        this.adminGateService.isCookieValid(tokenValue));
 
     if (!valid) {
       throw new UnauthorizedException("Admin gate is locked");
     }
+
+    if (
+      this.adminGateService.cookieNeedsRenewal(cookieValue) ||
+      (tokenValue !== undefined &&
+        this.adminGateService.cookieNeedsRenewal(tokenValue))
+    ) {
+      const { name, value, maxAgeMs } = this.adminGateService.issueCookie();
+      res.cookie(name, value, {
+        ...this.gateCookieOptions(req),
+        maxAge: maxAgeMs,
+      });
+      res.cookie(ADMIN_GATE_MIRROR_COOKIE, "1", {
+        ...this.gateCookieOptions(req),
+        httpOnly: false,
+        maxAge: maxAgeMs,
+      });
+      // Fresh fallback token so localStorage-based browsers renew too.
+      return { ok: true, gateToken: value };
+    }
+
     return { ok: true };
   }
 }

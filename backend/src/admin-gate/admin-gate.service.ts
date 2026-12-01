@@ -35,6 +35,14 @@ const MONTHS_GRACE = 1;
 const COOKIE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 /** Small clock-skew allowance on top of the TTL cap. */
 const COOKIE_TTL_SKEW_MS = 60 * 1000;
+/**
+ * Sliding renewal threshold: when a valid credential has less life than
+ * this left, GET /admin-gate/status silently replaces it with a fresh
+ * 30-day cookie (and token). An admin who visits the admin area at least
+ * every two weeks never re-enters a key in the same browser — the 30-day
+ * cap still bounds a stolen credential.
+ */
+const RENEW_THRESHOLD_MS = 15 * 24 * 60 * 60 * 1000; // 15 days
 
 @Injectable()
 export class AdminGateService {
@@ -88,18 +96,33 @@ export class AdminGateService {
   }
 
   isCookieValid(raw: unknown): boolean {
-    if (typeof raw !== "string") return false;
+    return this.cookieRemainingMs(raw) > 0;
+  }
+
+  /**
+   * Sliding renewal check for GET /admin-gate/status: true when the
+   * credential is VALID but aging (< RENEW_THRESHOLD_MS left), i.e. it
+   * should be replaced by a fresh 30-day one on this very request.
+   */
+  cookieNeedsRenewal(raw: unknown): boolean {
+    const remaining = this.cookieRemainingMs(raw);
+    return remaining > 0 && remaining < RENEW_THRESHOLD_MS;
+  }
+
+  /** Remaining life of a VALID cookie/token, in ms — 0 when invalid. */
+  private cookieRemainingMs(raw: unknown): number {
+    if (typeof raw !== "string") return 0;
     const dot = raw.indexOf(".");
-    if (dot < 0) return false;
+    if (dot < 0) return 0;
     const expiry = Number(raw.slice(0, dot));
     const signature = raw.slice(dot + 1);
-    if (!Number.isFinite(expiry) || expiry <= Date.now()) return false;
+    if (!Number.isFinite(expiry) || expiry <= Date.now()) return 0;
     // Cap the promised lifetime so a replayed cookie can't outlive it.
-    if (expiry - Date.now() > COOKIE_TTL_MS + COOKIE_TTL_SKEW_MS) return false;
+    if (expiry - Date.now() > COOKIE_TTL_MS + COOKIE_TTL_SKEW_MS) return 0;
     const expected = createHmac("sha256", this.secret)
       .update(`admin-gate-cookie:${expiry}`)
       .digest("hex");
-    return this.safeEqual(expected, signature);
+    return this.safeEqual(expected, signature) ? expiry - Date.now() : 0;
   }
 
   private safeEqual(a: string, b: string): boolean {

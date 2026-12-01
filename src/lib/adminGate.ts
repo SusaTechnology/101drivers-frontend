@@ -197,6 +197,16 @@ export async function ensureAdminGateUnlocked(
       headers,
     });
     if (response.ok) {
+      // Sliding renewal: the server may have replaced an aging credential
+      // (the Set-Cookie landed via credentials:"include"). For cookie-
+      // blocked browsers it also returns the fresh token — keep
+      // localStorage in sync so the fallback never outlives the cookie.
+      try {
+        const body = (await response.json()) as { gateToken?: unknown };
+        if (body?.gateToken) storeGateToken(body.gateToken);
+      } catch {
+        // No JSON body — cookie-only renewal is fine.
+      }
       unlocked = true;
       return true;
     }
