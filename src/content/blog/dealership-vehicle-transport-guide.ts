@@ -94,7 +94,7 @@ export const dealershipVehicleTransportGuide: BlogPost = {
         "Enter your dealership name, address, and contact info",
         "Verify your email address",
         "Submit your dealership license (DMV dealer license number)",
-        "Get approved (usually within 24 hours)",
+        "Get approved (1-2 business days)",
         "Start booking deliveries through your dealer dashboard",
       ],
     },

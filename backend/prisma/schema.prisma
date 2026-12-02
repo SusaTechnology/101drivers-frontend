@@ -67,6 +67,7 @@ model Customer {
   businessPhone       String?
   businessPlaceId     String?                          @unique
   businessWebsite     String?
+  pickupNotes         String?
   contactEmail        String?
   contactName         String?
   contactPhone        String?

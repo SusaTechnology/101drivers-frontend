@@ -1,5 +1,11 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsEmail, IsOptional, IsString, MinLength } from "class-validator";
+import {
+  IsEmail,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from "class-validator";
 
 export class SignupCustomerDto {
   @ApiProperty({
@@ -80,6 +86,19 @@ export class SignupCustomerDto {
   @IsOptional()
   @IsString()
   businessWebsite?: string;
+
+  @ApiProperty({
+    example: "Unit 150-170, gate code 4488, use dock B",
+    required: false,
+    description:
+      "Optional unit / suite / pickup-access notes for the selected business " +
+      "(what the directory listing can't express). Persisted on the Customer " +
+      "row so admins see it when onboarding.",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  pickupNotes?: string;
 
   @ApiProperty({
     required: false,

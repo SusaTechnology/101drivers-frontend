@@ -335,7 +335,7 @@ export function IndividualSignupForm() {
             {/* Name */}
             <div className="space-y-2">
               <Label htmlFor="contactName" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                Name{!watchContactName?.trim() && <span className="text-red-500">*</span>}
+                Name<span className="text-red-500">*</span>
               </Label>
               <div className="relative">
                 <Person className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -367,7 +367,7 @@ export function IndividualSignupForm() {
             {/* Email */}
             <div className="space-y-2">
               <Label htmlFor="contactEmail" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                Email{!watchContactEmail?.trim() && <span className="text-red-500">*</span>}
+                Email<span className="text-red-500">*</span>
               </Label>
               <div className="relative">
                 <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -401,7 +401,7 @@ export function IndividualSignupForm() {
             {/* Mobile */}
             <div className="space-y-2">
               <Label htmlFor="contactPhone" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                Mobile{!watchContactPhone?.trim() && <span className="text-red-500">*</span>}
+                Mobile<span className="text-red-500">*</span>
               </Label>
               <div className="relative">
                 <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -453,7 +453,7 @@ export function IndividualSignupForm() {
             {/* Password — single column */}
             <div className="space-y-2">
               <Label htmlFor="password" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                Password{!passwordChecks.allValid && <span className="text-red-500">*</span>}
+                Password<span className="text-red-500">*</span>
               </Label>
               <div className="relative">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -482,7 +482,7 @@ export function IndividualSignupForm() {
             {/* Confirm Password — single column */}
             <div className="space-y-2">
               <Label htmlFor="confirmPassword" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                Confirm Password{!passwordChecks.hasMatch && <span className="text-red-500">*</span>}
+                Confirm Password<span className="text-red-500">*</span>
               </Label>
               <div className="relative">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />

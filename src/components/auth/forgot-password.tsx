@@ -417,7 +417,7 @@ export function ResetPassword() {
                 <Input
                   id="verificationToken"
                   type="text"
-                  placeholder="123456"
+                  placeholder="••••••"
                   maxLength={6}
                   className="h-14 pl-12 pr-4 rounded-2xl border-slate-200 dark:border-slate-700 dark:bg-slate-800/40 input-focus-ring text-sm font-mono tracking-widest"
                   disabled={resetPasswordMutation.isPending}

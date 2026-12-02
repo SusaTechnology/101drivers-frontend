@@ -359,6 +359,7 @@ export interface AdminUserCustomerDetail {
   businessAddress: string | null;
   businessPhone: string | null;
   businessWebsite: string | null;
+  pickupNotes: string | null;
   phone: string | null;
   contactName: string | null;
   contactEmail: string | null;

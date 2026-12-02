@@ -1414,6 +1414,7 @@ async unsuspendUser(
         businessPhone: true,
         businessPlaceId: true,
         businessWebsite: true,
+        pickupNotes: true,
         contactEmail: true,
         contactName: true,
         contactPhone: true,

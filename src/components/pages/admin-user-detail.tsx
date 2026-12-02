@@ -2118,6 +2118,12 @@ export default function AdminUserDetailPage({ userId }: AdminUserDetailPageProps
                               </div>
                             </div>
                           )}
+                          {user.customer.pickupNotes && (
+                            <div>
+                              <Label className="text-xs font-bold text-slate-500">Unit / Suite / Pickup Notes</Label>
+                              <div className="text-sm">{user.customer.pickupNotes}</div>
+                            </div>
+                          )}
                           {user.customer.contactName && (
                             <div>
                               <Label className="text-xs font-bold text-slate-500">Contact Name</Label>

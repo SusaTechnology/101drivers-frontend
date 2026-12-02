@@ -1362,6 +1362,7 @@ export class AuthService {
             businessAddress: dto.businessAddress ?? null,
             businessPhone: dto.businessPhone ?? null,
             businessWebsite: dto.businessWebsite ?? null,
+            pickupNotes: dto.pickupNotes ?? null,
             // Business customers are advertised (and quoted on the public
             // landing page) at the FLAT rate ($101 prepaid + per-mile beyond
             // the included miles). The default active pricing config may be
@@ -1384,6 +1385,40 @@ export class AuthService {
         };
       },
     );
+
+    // ── Confirmation email (non-blocking) ─────────────────────────────
+    // The signup success screen tells the dealer a confirmation email is
+    // on its way — make that true. Sending must never fail the signup
+    // (the account is already created), so swallow + log like the
+    // referral path below. The wait time here is THE canonical one —
+    // the same "1-2 business days" the success screen and the blog show.
+    try {
+      await this.mailService.sendMail({
+        to: normalizedEmail,
+        subject: "We received your 101 Drivers sign-up request",
+        text: [
+          `Hi ${dto.contactName || dto.fullName || "there"},`,
+          "",
+          `We received the 101 Drivers sign-up request for ${dto.businessName}.`,
+          "Our team reviews every request and will contact you within 1-2",
+          "business days to set up your account.",
+          "",
+          "What happens next:",
+          "1. We review your details (1-2 business days).",
+          "2. We contact you by phone or email to set up your account.",
+          "3. Once approved, you can sign in and start creating deliveries.",
+          "",
+          "Questions? WhatsApp +1 (424) 313-2168 or email",
+          "support@101drivers.com.",
+          "",
+          "-- 101 Drivers",
+        ].join("\n"),
+      });
+    } catch (mailErr: any) {
+      this.logger.warn(
+        `Signup confirmation email failed for ${normalizedEmail}: ${mailErr?.message}`
+      );
+    }
 
     // ── Apply referral code if provided ─────────────────────────────
     // Outside the transaction — non-blocking. Mirrors the driver signup

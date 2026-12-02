@@ -355,7 +355,7 @@ export default function LandingPage() {
           lastQuotedKeyRef.current = null;
           routeVersionRef.current += 1;
           toast.error("Outside service area", {
-            description: "Pickup must be in our Westside LA zone. See the green area on the map.",
+            description: "Pickup must be inside our LA-area pickup zone. See the green area on the map.",
           });
           return;
         }
@@ -879,7 +879,7 @@ export default function LandingPage() {
     <div className="min-h-screen bg-[#F8F9FA] dark:bg-slate-950" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
       <SEOHead
         title="101 Drivers — Car Pickup & Delivery Service in California | Flat Rate"
-        description="California's flat-rate car pickup & delivery service. Dealers & individuals get instant quotes, real-time GPS tracking, and insured vehicle transport across Southern California."
+        description="California's flat-rate car pickup & delivery service. Dealers & individuals get instant quotes, real-time GPS tracking, and insured vehicle transport across California."
         canonicalUrl="https://101drivers.com/"
       />
       <NavBar />
@@ -893,7 +893,7 @@ export default function LandingPage() {
               "@type": "DeliveryService",
               name: "101 Drivers",
               description:
-                "California's premier vehicle delivery service. Flat-rate car pickup & delivery across Southern California with real-time GPS tracking and full insurance.",
+                "California's premier vehicle delivery service. Flat-rate car pickup & delivery across California with real-time GPS tracking and full insurance.",
               url: "https://101drivers.com/",
               image: "https://101drivers.com/assets/101drivers-logo.jpg",
               telephone: "+1-424-313-2168",
@@ -996,7 +996,7 @@ export default function LandingPage() {
               Instant Quote
             </div>
             <p className="text-sm lg:text-base text-slate-500 dark:text-slate-400 mt-3 leading-relaxed">
-              Pickup from our service zone. Drop-off anywhere in Southern California.
+              Pickup from our LA-area zone. Drop-off anywhere in California. Service is available in California only.
             </p>
           </div>
 
@@ -1021,9 +1021,12 @@ export default function LandingPage() {
                 className="pointer-events-none absolute inset-0 rounded-2xl bg-lime-400/10 animate-pulse"
               />
             )}
-            {isLoggedInCustomer ? (
-              // Logged-in customers skip the type question — show their
-              // saved choice as a chip instead of the two cards.
+            {isLoggedInCustomer && savedPrefill.deliveryType ? (
+              // Logged-in customers who actually chose a type before — show
+              // their saved choice as a chip instead of the two cards. A
+              // customer who never picked one still sees the chooser (the
+              // old code defaulted the chip to "Business", which read as a
+              // saved choice that never happened).
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-black">
                 <Check className="h-4 w-4 text-lime-400 dark:text-lime-600" />
                 {deliveryType === "BUSINESS" ? "Business Delivery" : "Personal Delivery"} — your saved choice
@@ -1323,7 +1326,10 @@ export default function LandingPage() {
                         Pickup Zone
                       </p>
                       <p className="text-white/80 text-[10px] sm:text-xs mt-1.5 max-w-xs mx-auto drop-shadow-[0_1px_6px_rgba(0,0,0,0.6)] leading-relaxed">
-                        Westside LA: Santa Monica, Venice, Marina del Rey, Playa del Rey, Culver City, Westchester, West LA &amp; nearby
+                        Current pickup zone
+                      </p>
+                      <p className="text-white/80 text-[10px] sm:text-xs mt-1.5 max-w-xs mx-auto drop-shadow-[0_1px_6px_rgba(0,0,0,0.6)] leading-relaxed">
+                        Santa Monica, Venice, Marina del Rey, Playa del Rey, Culver City, Westchester, West LA &amp; nearby — drop-offs go anywhere in California
                       </p>
                     </div>
                   </div>
@@ -1623,7 +1629,7 @@ export default function LandingPage() {
 
             {/* Footer text */}
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-6 font-medium text-center">
-              Greater LA only {"\u2022"} 25+ drivers {"\u2022"} No passengers
+              California service {"\u2022"} LA-area pickups {"\u2022"} 25+ drivers {"\u2022"} No passengers
             </p>
           </div>
         </section>
@@ -1795,7 +1801,7 @@ export default function LandingPage() {
                   </div>
                   <div className="flex items-start gap-2">
                     <Check className="h-4 w-4 text-lime-500 shrink-0 mt-0.5" />
-                    <p className="text-xs text-slate-600 dark:text-slate-400">Valid drivers&apos;s license</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">Valid driver&apos;s license</p>
                   </div>
                   <div className="flex items-start gap-2">
                     <Check className="h-4 w-4 text-lime-500 shrink-0 mt-0.5" />

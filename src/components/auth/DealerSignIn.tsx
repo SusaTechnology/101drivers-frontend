@@ -438,7 +438,7 @@ export function DealerSignIn({
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-[11px] font-black uppercase tracking-widest text-slate-400">
-                    CUST
+                    CUSTOMER
                   </p>
                   <h2 className="text-2xl font-black text-slate-900 dark:text-white mt-2">
                     Welcome back

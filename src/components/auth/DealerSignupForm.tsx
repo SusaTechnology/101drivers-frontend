@@ -107,7 +107,10 @@ const dealerSignupSchema = z
     fullName: z.string().min(1, "Business contact full name is required"),
     businessEmail: z.string().email("invalid business email").optional().or(z.literal("")), // Optional - only if found from directory
     businessPhone: z.string().min(1, "Business phone is required").regex(/^\d{10}$/, "Business phone must be exactly 10 digits"),
-    
+
+    // Optional unit / suite / pickup-access notes for the selected business
+    pickupNotes: z.string().max(300).optional().or(z.literal("")),
+
     // Terms
     acceptTerms: z.boolean().refine((val) => val === true, {
       message: "You must accept the terms and conditions",
@@ -203,6 +206,8 @@ interface DealerSignupPayload {
   businessAddress: string;
   businessPhone: string;
   businessWebsite: string;
+  /** Optional unit / suite / pickup-access notes (persisted on Customer). */
+  pickupNotes?: string;
   referralCode?: string;
 }
 
@@ -235,6 +240,11 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
   const [otpDialogOpen, setOtpDialogOpen] = useState(false);
   const [pendingSignupData, setPendingSignupData] = useState<DealerSignupPayload | null>(null);
   const [registrationComplete, setRegistrationComplete] = useState(false);
+  // Request reference shown on the success panel (stored in localStorage so
+  // a phone call to support can be matched to a signup).
+  const [signupReference, setSignupReference] = useState<string | null>(null);
+  // The verified account email — drives the "confirmation email sent to …" line.
+  const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   
   // Password visibility states
   const [showPassword, setShowPassword] = useState(false);
@@ -393,6 +403,11 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
       // Store dealer info in localStorage (excluding password)
       const { password, ...safeData } = variables;
       safeLocalStorage.set("dealerSignupData", JSON.stringify(safeData));
+      // Mint the request reference shown on the success panel.
+      const reference = `REQ-${Date.now().toString(36).toUpperCase()}`;
+      safeLocalStorage.set("dealerSignupRef", reference);
+      setSignupReference(reference);
+      setSubmittedEmail(variables.email);
       setRegistrationComplete(true);
     },
     onError: (error) => {
@@ -535,6 +550,9 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
   useEffect(() => {
     if (registrationComplete) {
       setOtpDialogOpen(false);
+      // The success panel replaces the whole form — jump to the top so the
+      // confirmation is the first thing visible, not buried mid-scroll.
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
   }, [registrationComplete]);
 
@@ -561,6 +579,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
       fullName: "",
       businessEmail: "",
       businessPhone: "",
+      pickupNotes: "",
       acceptTerms: false,
     },
   });
@@ -730,6 +749,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
     setSignupValue("fullName", "");
     setSignupValue("businessEmail", "");
     setSignupValue("businessPhone", "");
+    setSignupValue("pickupNotes", "");
     setBusinessPhoneDisplay("");
     setPredictions([]);
   };
@@ -767,6 +787,9 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
       businessPlaceId: selectedBusiness.placeId,
       businessAddress: selectedBusiness.address,
       businessWebsite: selectedBusiness.website || "",
+      ...(data.pickupNotes?.trim()
+        ? { pickupNotes: data.pickupNotes.trim() }
+        : {}),
       ...(referralCode ? { referralCode } : {}),
     };
 
@@ -820,8 +843,9 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
   const isPending = sendOtpMutation.isPending || verifyOtpMutation.isPending || resendCodeMutation.isPending;
   return (
     <div className={embedded ? "w-full" : "w-full max-w-[1100px] mx-auto px-6 lg:px-8 py-10 lg:py-14"}>
-      {/* Title Section — skip when embedded (landing page has its own intro) */}
-      {!embedded && <section className="flex flex-col gap-6 mb-2">
+      {/* Title Section — skip when embedded (landing page has its own intro)
+          and on the success screen (the confirmation replaces it entirely) */}
+      {!embedded && !registrationComplete && <section className="flex flex-col gap-6 mb-2">
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/25 text-slate-800 dark:text-slate-200 text-xs font-extrabold">
@@ -849,8 +873,8 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
         </div>
       </section>}
 
-      {/* ===== QUICK STEPS — skip when embedded ===== */}
-      {!embedded && <section className="mt-6 mb-2">
+      {/* ===== QUICK STEPS — skip when embedded / on the success screen ===== */}
+      {!embedded && !registrationComplete && <section className="mt-6 mb-2">
         <div className="flex items-center gap-2 mb-4">
           <ClipboardCheck className="h-4 w-4 text-[#00C853]" />
           <span className="text-[11px] font-black uppercase tracking-widest text-[#00C853]">Quick Steps</span>
@@ -895,7 +919,9 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                       Pick your company
                     </CardTitle>
                     <CardDescription className="text-sm text-slate-600 dark:text-slate-400 mt-2">
-                      Directory search (Google Places). Info auto-fills—no manual edits for accuracy.
+                      Directory search (Google Places). Name, phone, address
+                      &amp; website stay locked for accuracy — add unit / suite
+                      / pickup notes below.
                     </CardDescription>
                   </div>
 
@@ -1015,7 +1041,22 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                             No businesses found
                           </p>
                           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                            Try a different search term or contact support
+                            Try a different search term — or reach us on{" "}
+                            <a
+                              href="https://wa.me/14243132168"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-bold text-primary hover:underline"
+                            >
+                              WhatsApp
+                            </a>{" "}
+                            or{" "}
+                            <a
+                              href="mailto:support@101drivers.com"
+                              className="font-bold text-primary hover:underline"
+                            >
+                              support@101drivers.com
+                            </a>
                           </p>
                         </div>
                       )}
@@ -1134,6 +1175,35 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                       </div>
                     </div>
 
+                    {/* Unit / suite / pickup notes — the directory listing
+                        can't express these ("Unit 150–170", gate codes, dock
+                        doors). Optional free text, shown to admins during
+                        onboarding. Only relevant once a business is picked. */}
+                    {selectedBusiness && (
+                      <div className="space-y-2">
+                        <Label
+                          htmlFor="pickupNotes"
+                          className="text-xs font-bold text-slate-700 dark:text-slate-300"
+                        >
+                          Unit / suite / pickup notes{" "}
+                          <span className="text-slate-400">(optional)</span>
+                        </Label>
+                        <Input
+                          id="pickupNotes"
+                          {...registerSignup("pickupNotes")}
+                          maxLength={300}
+                          className="w-full h-14 px-4 rounded-2xl border-slate-200 dark:border-slate-700 dark:bg-slate-800/40 input-focus-ring text-sm"
+                          placeholder="e.g. Unit 150–170, gate code, use dock B"
+                          disabled={isPending}
+                        />
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Anything our driver should know on site — suite
+                          number, gate code, preferred door. Saved with your
+                          business details.
+                        </p>
+                      </div>
+                    )}
+
                     {/* Business Email - Optional, manually entered if available */}
                     <div className="space-y-2">
                       <Label
@@ -1184,8 +1254,28 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                         Business not found?
                       </div>
                       <div className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                        Businesses must be selected from a directory.
-                        If missing, contact support to onboard your business.
+                        Businesses must be selected from a directory. If yours
+                        is missing, reach us and we&apos;ll onboard it:
+                      </div>
+                      <div className="text-sm mt-2 space-y-1">
+                        <div>
+                          <a
+                            href="https://wa.me/14243132168"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-bold text-primary hover:underline"
+                          >
+                            WhatsApp +1 (424) 313-2168
+                          </a>
+                        </div>
+                        <div>
+                          <a
+                            href="mailto:support@101drivers.com"
+                            className="font-bold text-primary hover:underline"
+                          >
+                            support@101drivers.com
+                          </a>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1244,7 +1334,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                           htmlFor="contactName"
                           className="text-xs font-bold text-slate-700 dark:text-slate-300"
                         >
-                          Name{!watchContactName?.trim() && <span className="text-red-500">*</span>}
+                          Name<span className="text-red-500">*</span>
                         </Label>
                         <div className="relative">
                           <Person className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -1280,7 +1370,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                           htmlFor="contactEmail"
                           className="text-xs font-bold text-slate-700 dark:text-slate-300"
                         >
-                          Email{!watchContactEmail?.trim() && <span className="text-red-500">*</span>}
+                          Email<span className="text-red-500">*</span>
                         </Label>
                         <div className="relative">
                           <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -1330,7 +1420,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                           htmlFor="contactPhone"
                           className="text-xs font-bold text-slate-700 dark:text-slate-300"
                         >
-                          Mobile{!watchContactPhone?.trim() && <span className="text-red-500">*</span>}
+                          Mobile<span className="text-red-500">*</span>
                         </Label>
                         <div className="relative">
                           <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -1388,7 +1478,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                             htmlFor="password"
                             className="text-xs font-bold text-slate-700 dark:text-slate-300"
                           >
-                            Password{!passwordChecks.allValid && <span className="text-red-500">*</span>}
+                            Password<span className="text-red-500">*</span>
                           </Label>
                           <div className="relative">
                             <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -1424,7 +1514,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                             htmlFor="confirmPassword"
                             className="text-xs font-bold text-slate-700 dark:text-slate-300"
                           >
-                            Confirm Password{!passwordChecks.hasMatch && <span className="text-red-500">*</span>}
+                            Confirm Password<span className="text-red-500">*</span>
                           </Label>
                           <div className="relative">
                             <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -1648,10 +1738,19 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                           ? () => setOtpDialogOpen(true)
                           : undefined
                       }
-                      disabled={isPending || !selectedBusiness || !acceptTerms || outOfStateBusiness}
+                      disabled={
+                        isPending ||
+                        !selectedBusiness ||
+                        !acceptTerms ||
+                        outOfStateBusiness ||
+                        !passwordChecks.allValid
+                      }
                       className={cn(
                         "w-full py-4 rounded-2xl transition flex items-center justify-center gap-2 text-lg font-extrabold",
-                        !selectedBusiness || !acceptTerms || outOfStateBusiness
+                        !selectedBusiness ||
+                          !acceptTerms ||
+                          outOfStateBusiness ||
+                          !passwordChecks.allValid
                           ? "bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed"
                           : "bg-primary text-slate-950 hover:shadow-xl hover:shadow-primary/20 hover:brightness-95",
                       )}
@@ -1662,9 +1761,13 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                           {sendOtpMutation.isPending || resendCodeMutation.isPending ? "Sending Code..." : "Submitting..."}
                         </>
                       ) : !selectedBusiness ? (
-                        "Select Business First"
+                        "Select a business to continue"
+                      ) : !passwordChecks.hasMatch ? (
+                        "Confirm your password"
+                      ) : !passwordChecks.allValid ? (
+                        "Create a valid password"
                       ) : !acceptTerms ? (
-                        "Accept Terms & Conditions"
+                        "Accept the Terms & Conditions"
                       ) : outOfStateBusiness ? (
                         `${serviceStateListLabel()} Businesses Only`
                       ) : otpSent && !otpVerified ? (
@@ -1687,8 +1790,8 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
 
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed text-center">
                       {otpSent
-                        ? "After verification, your sign-up request will be submitted for admin approval."
-                        : "After submission, you'll receive a verification code via email."}
+                        ? "The code verifies your email — after that, your request just waits for admin approval."
+                        : "We'll email a 6-digit verification code to confirm your email — after that, your request waits for admin approval."}
                     </p>
 
                     <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
@@ -1718,8 +1821,34 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                   <h2 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
                     Sign-up Submitted!
                   </h2>
+                  {signupReference && (
+                    <div className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                        Request reference:
+                      </span>
+                      <span className="text-sm font-black font-mono text-slate-900 dark:text-white">
+                        {signupReference}
+                      </span>
+                    </div>
+                  )}
                   <p className="text-lg text-slate-600 dark:text-slate-400 mt-3 max-w-md">
-                    Thank you. Our team has received your sign-up request. We will review your details and contact you within 1-2 business days to schedule an onboarding call.
+                    Thank you. Our team has received your sign-up request and
+                    will contact you within 1-2 business days to set up your
+                    account.
+                  </p>
+                  {submittedEmail && (
+                    <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 max-w-md">
+                      A confirmation email has been sent to{" "}
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {submittedEmail}
+                      </span>{" "}
+                      — check your spam folder if it doesn't arrive.
+                    </p>
+                  )}
+                  <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 max-w-md">
+                    You can log in before approval — your account shows as
+                    pending, and delivery features unlock as soon as an admin
+                    approves you.
                   </p>
                   
                   {/* Status Badge */}
@@ -1752,7 +1881,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                         <span className="text-lg font-black text-purple-600 dark:text-purple-400">2</span>
                       </div>
                       <h4 className="font-bold text-slate-900 dark:text-white text-sm">Onboarding Call</h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">We will contact you directly to schedule a call and walk you through the platform.</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Our onboarding team contacts you by phone or email (WhatsApp on request) to walk you through the platform.</p>
                     </div>
                     <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700">
                       <div className="w-10 h-10 rounded-xl bg-green-100 dark:bg-green-900/30 flex items-center justify-center mb-3">
@@ -1771,7 +1900,10 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                     <div>
                       <p className="text-sm font-bold text-slate-900 dark:text-white">While You Wait</p>
                       <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                        Our team typically responds within 1-2 business days. If you manage high delivery volume, please have your monthly order numbers ready when we contact you — this allows us to offer you the best possible rates.
+                        Our team reviews every request before onboarding. If you
+                        manage high delivery volume, please have your monthly
+                        order numbers ready when we contact you — this allows us
+                        to offer you the best possible rates.
                       </p>
                     </div>
                   </div>
@@ -1788,13 +1920,24 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                   </Link>
                 </div>
 
-                {/* Help Text */}
-                <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                  Questions? Contact support at{" "}
-                  <a href="mailto:support@101drivers.com" className="font-bold text-primary hover:underline">
+                {/* Help / support contacts — WhatsApp + email, next to Back to Home */}
+                <div className="mt-6 flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2 sm:gap-4 text-sm">
+                  <span className="text-slate-500 dark:text-slate-400">Questions?</span>
+                  <a
+                    href="https://wa.me/14243132168"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-bold text-primary hover:underline"
+                  >
+                    WhatsApp +1 (424) 313-2168
+                  </a>
+                  <a
+                    href="mailto:support@101drivers.com"
+                    className="font-bold text-primary hover:underline"
+                  >
                     support@101drivers.com
                   </a>
-                </p>
+                </div>
               </CardContent>
             </Card>
           </section>
@@ -1846,7 +1989,9 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                 <span className="font-bold text-slate-700 dark:text-slate-200 break-all">
                   {pendingSignupData?.email || watchContactEmail || "your email"}
                 </span>
-                . Enter it below to verify and submit your sign-up.
+                . Enter it below to verify and submit your sign-up — the code
+                confirms your email, and then your request just waits for admin
+                approval.
               </DialogDescription>
             </DialogHeader>
             {/* Same deliverability helper as the driver verify screen — spam
@@ -1889,7 +2034,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                       ? "border-red-400 dark:border-red-500 bg-red-50 dark:bg-red-950/30 focus:border-red-500 focus:ring-2 focus:ring-red-200 pr-14"
                       : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:border-slate-400 dark:focus:border-slate-500 focus:ring-2 focus:ring-slate-200 dark:focus:ring-slate-700"
                   )}
-                  placeholder="123456"
+                  placeholder="••••••"
                   maxLength={6}
                   disabled={isPending}
                   autoFocus
