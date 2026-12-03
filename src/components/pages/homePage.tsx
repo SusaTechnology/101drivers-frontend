@@ -152,12 +152,14 @@ export default function LandingPage() {
   // the clicked tab is expressed by coloring the matching card (dark bg +
   // lime ring + check). SHARED STATE: the #dealers cards and the hero
   // quote-form chooser are ONE choice — selecting Business/Personal in
-  // either place selects it in both. Derived from deliveryType below
-  // (defaults to BUSINESS, the hardcoded "recommended" look, while the
-  // hero chooser is still untouched/null for a new visitor). Clicking a
-  // card, the navbar tabs (event), or arriving via #dealers-business /
-  // #dealers-personal all set the same state (see setSignupCard below,
-  // an alias of handleDeliveryTypeChange).
+  // either place selects it in both. The cards style off deliveryType
+  // DIRECTLY: with nothing chosen yet BOTH cards render neutral (symmetric
+  // — a visitor who clicks the navbar's Business tab sees the business
+  // card light up, exactly like Personal; the old `?? "BUSINESS"` default
+  // pre-styled business as selected, which made that click a visual
+  // no-op). Clicking a card, the navbar tabs (event), or arriving via
+  // #dealers-business / #dealers-personal all set the same state (see
+  // setSignupCard below, an alias of handleDeliveryTypeChange).
 
   // ─── Guest daily quote budget (client mirror) ────────────────────
   // The SERVER owns the budget (per-IP daily counter, 429 once over);
@@ -192,8 +194,12 @@ export default function LandingPage() {
   );
 
   // The #dealers cards read the SAME state as the hero chooser (see the
-  // comment above); null → BUSINESS keeps the pre-existing default look.
-  const signupCard: SignupCard = deliveryType ?? "BUSINESS";
+  // comment above). null → NEITHER card is pre-selected: two neutral
+  // cards, and the first explicit choice (navbar tab, card click,
+  // #dealers-* hash) lights its card. The QUOTE engine still defaults to
+  // BUSINESS pricing when nothing is chosen (the serviceType mapping
+  // keeps `deliveryType ?? "BUSINESS"`) — only the card styling changed,
+  // so clicking Business is always a visible change.
 
   // ─── Live pricing config ───────────────────────────────────────────
   // Fetches the admin-configured default pricing config from the
@@ -740,7 +746,7 @@ export default function LandingPage() {
   // (#dealers-business | #dealers-personal): no element carries that id,
   // so TanStack can't auto-scroll — glide to the #dealers section and
   // apply the card color here. Plain #dealers keeps native behavior and
-  // the default (Business) selection.
+  // the neutral no-selection look.
   useEffect(() => {
     try {
       const hash = window.location.hash;
@@ -1649,20 +1655,22 @@ export default function LandingPage() {
                   Selection follows the navbar tab that landed here
                   (Business tab → Business card, Personal tab → Personal
                   card), direct clicks, and the #dealers-* hash on
-                  arrival; default is Business (the old hardcoded look).
-                  Both cards stay <Link>s to their signup flows. */}
+                  arrival. With no choice made yet BOTH cards render
+                  neutral, so every selection — including Business — is a
+                  visible change. Both cards stay <Link>s to their signup
+                  flows. */}
               <Link
                 to="/auth/dealer-signup"
-                aria-pressed={signupCard === "BUSINESS"}
+                aria-pressed={deliveryType === "BUSINESS"}
                 onClick={() => setSignupCard("BUSINESS")}
                 className={`flex-1 group relative cursor-pointer rounded-2xl border-2 transition-all duration-200 overflow-hidden ${
-                  signupCard === "BUSINESS"
+                  deliveryType === "BUSINESS"
                     ? "bg-slate-900 dark:bg-slate-800 border-slate-900 dark:border-slate-700 ring-2 ring-lime-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-950 shadow-lg shadow-slate-900/20 dark:shadow-none"
                     : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 shadow-lg shadow-slate-200/50 dark:shadow-none hover:shadow-xl hover:border-lime-400 dark:hover:border-lime-500 hover:-translate-y-0.5"
                 }`}
               >
                 {/* Check badge — marks the card the visitor picked */}
-                {signupCard === "BUSINESS" && (
+                {deliveryType === "BUSINESS" && (
                   <div className="absolute top-3 right-3 w-6 h-6 rounded-full bg-lime-500 flex items-center justify-center shadow-md">
                     <Check className="w-4 h-4 text-slate-950" strokeWidth={3} />
                   </div>
@@ -1670,20 +1678,20 @@ export default function LandingPage() {
                 <div className="p-5 sm:p-6 text-left">
                   <div className="flex items-center gap-3 mb-2">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      signupCard === "BUSINESS" ? "bg-white/10" : "bg-slate-100 dark:bg-slate-800"
+                      deliveryType === "BUSINESS" ? "bg-white/10" : "bg-slate-100 dark:bg-slate-800"
                     }`}>
                       <Building className={`w-5 h-5 ${
-                        signupCard === "BUSINESS" ? "text-lime-400" : "text-slate-600 dark:text-slate-400 group-hover:text-lime-500"
+                        deliveryType === "BUSINESS" ? "text-lime-400" : "text-slate-600 dark:text-slate-400 group-hover:text-lime-500"
                       } transition-colors`} />
                     </div>
                     <span className={`text-lg font-extrabold ${
-                      signupCard === "BUSINESS" ? "text-white" : "text-slate-900 dark:text-white"
+                      deliveryType === "BUSINESS" ? "text-white" : "text-slate-900 dark:text-white"
                     }`}>
                       Business Delivery
                     </span>
                   </div>
                   <p className={`text-sm leading-relaxed ${
-                    signupCard === "BUSINESS" ? "text-slate-300 dark:text-slate-400" : "text-slate-600 dark:text-slate-400"
+                    deliveryType === "BUSINESS" ? "text-slate-300 dark:text-slate-400" : "text-slate-600 dark:text-slate-400"
                   }`}>
                     For dealerships, rental companies, and other business needing vehicle delivery services.
                   </p>
@@ -1692,15 +1700,15 @@ export default function LandingPage() {
 
               <Link
                 to="/auth/individual-signup"
-                aria-pressed={signupCard === "PERSONAL"}
+                aria-pressed={deliveryType === "PERSONAL"}
                 onClick={() => setSignupCard("PERSONAL")}
                 className={`flex-1 group relative cursor-pointer rounded-2xl border-2 transition-all duration-200 overflow-hidden ${
-                  signupCard === "PERSONAL"
+                  deliveryType === "PERSONAL"
                     ? "bg-slate-900 dark:bg-slate-800 border-slate-900 dark:border-slate-700 ring-2 ring-lime-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-950 shadow-lg shadow-slate-900/20 dark:shadow-none"
                     : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 shadow-lg shadow-slate-200/50 dark:shadow-none hover:shadow-xl hover:border-lime-400 dark:hover:border-lime-500 hover:-translate-y-0.5"
                 }`}
               >
-                {signupCard === "PERSONAL" && (
+                {deliveryType === "PERSONAL" && (
                   <div className="absolute top-3 right-3 w-6 h-6 rounded-full bg-lime-500 flex items-center justify-center shadow-md">
                     <Check className="w-4 h-4 text-slate-950" strokeWidth={3} />
                   </div>
@@ -1708,20 +1716,20 @@ export default function LandingPage() {
                 <div className="p-5 sm:p-6 text-left">
                   <div className="flex items-center gap-3 mb-2">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      signupCard === "PERSONAL" ? "bg-white/10" : "bg-slate-100 dark:bg-slate-800"
+                      deliveryType === "PERSONAL" ? "bg-white/10" : "bg-slate-100 dark:bg-slate-800"
                     }`}>
                       <UserCircle className={`w-5 h-5 ${
-                        signupCard === "PERSONAL" ? "text-lime-400" : "text-slate-600 dark:text-slate-400 group-hover:text-lime-500"
+                        deliveryType === "PERSONAL" ? "text-lime-400" : "text-slate-600 dark:text-slate-400 group-hover:text-lime-500"
                       } transition-colors`} />
                     </div>
                     <span className={`text-lg font-extrabold ${
-                      signupCard === "PERSONAL" ? "text-white" : "text-slate-900 dark:text-white"
+                      deliveryType === "PERSONAL" ? "text-white" : "text-slate-900 dark:text-white"
                     }`}>
                       Personal Delivery
                     </span>
                   </div>
                   <p className={`text-sm leading-relaxed ${
-                    signupCard === "PERSONAL" ? "text-slate-300 dark:text-slate-400" : "text-slate-600 dark:text-slate-400"
+                    deliveryType === "PERSONAL" ? "text-slate-300 dark:text-slate-400" : "text-slate-600 dark:text-slate-400"
                   }`}>
                     For individuals who need their own car moved from point A to point B
                   </p>
