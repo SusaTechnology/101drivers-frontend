@@ -102,7 +102,18 @@ function redirectToLogin() {
   const roles = getLastKnownRoles()
 
   let loginPath: string
-  if (roles.includes('DRIVER')) {
+  if (isAdminGatePath(window.location.pathname)) {
+    // Expired/absent session ON an admin screen: the visitor is mid-admin-
+    // task (they hold an admin URL and passed the gate to get here). The
+    // admin sign-in is the only correct target — never let the role
+    // snapshot below dump an admin onto the dealer login. The snapshot can
+    // be empty (clearAuth already ran) or hold a stale non-admin role from
+    // an earlier login in this browser; an authorized non-admin never
+    // stays on an admin path anyway (AdminRouteGuard bounces them to their
+    // own home before any admin query can 401). "Admins → admin signin,
+    // dealers → dealer signin — no mix up."
+    loginPath = '/auth/admin-signin?session=expired'
+  } else if (roles.includes('DRIVER')) {
     loginPath = '/driver-signin?session=expired'
   } else if (roles.includes('ADMIN')) {
     loginPath = '/auth/admin-signin?session=expired'
