@@ -131,6 +131,39 @@ export function isAuthenticated(): boolean {
   return !!(getAccessToken() && getUser());
 }
 
+/**
+ * Expiry of the access token as CLAIMED BY THE TOKEN ITSELF — a pure
+ * client-side base64url decode of the JWT payload, no network. Returns
+ * epoch-ms, or null when the token carries no decodable exp claim
+ * (Better Auth sessions carry the "better-auth" SENTINEL token, and
+ * opaque tokens simply have no payload to read — those are owned by the
+ * bridge / the regular 401 path, never by this probe).
+ *
+ * Route guards use this to distinguish "localStorage still holds a token"
+ * from "that token is provably dead" — the second case is what painted
+ * a dashboard for one frame before the boot 401 tore it down (the flicker).
+ */
+export function getAccessTokenExpiry(): number | null {
+  const token = getAccessToken();
+  if (!token) return null;
+  try {
+    const payloadPart = token.split(".")[1];
+    if (!payloadPart) return null;
+    const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded)) as { exp?: unknown };
+    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True only when the token is a decodable JWT AND its exp is in the past. */
+export function isAccessTokenPositivelyExpired(): boolean {
+  const expiry = getAccessTokenExpiry();
+  return expiry !== null && expiry < Date.now();
+}
+
 // ==================== BETTER AUTH BRIDGE (drivers) ====================
 // Registered by src/lib/betterAuth/ba-session.ts on module load. Nullable by
 // design: with no bridge (or a non-Better-Auth session) every path below

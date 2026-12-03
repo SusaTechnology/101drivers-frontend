@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import RoutePending from '@/components/shared/RoutePending'
 const EditDraftPage = lazy(() => import('@/components/pages/dealer-edit-draft'))
 import { createFileRoute } from "@tanstack/react-router";
+import { DealerRouteGuard } from '@/components/auth/DealerRouteGuard'
 
 export const Route = createFileRoute("/dealer-edit-draft/")({
   component: RouteComponent,
@@ -9,8 +10,10 @@ export const Route = createFileRoute("/dealer-edit-draft/")({
 
 function RouteComponent() {
   return (
-    <Suspense fallback={<RoutePending />}>
-      <EditDraftPage />
-    </Suspense>
+    <DealerRouteGuard>
+      <Suspense fallback={<RoutePending />}>
+        <EditDraftPage />
+      </Suspense>
+    </DealerRouteGuard>
   );
 }

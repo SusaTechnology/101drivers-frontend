@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import RoutePending from '@/components/shared/RoutePending'
 const DealerSupportDetail = lazy(() => import('@/components/pages/dealer-support-detail'))
 import { createFileRoute, useSearch } from '@tanstack/react-router'
+import { DealerRouteGuard } from '@/components/auth/DealerRouteGuard'
 import { z } from 'zod'
 
 // The id now arrives as a URL search param so the page is deep-linkable
@@ -19,8 +20,10 @@ export const Route = createFileRoute('/dealer-support-detail/')({
 function RouteComponent() {
   const search = useSearch({ from: '/dealer-support-detail/' })
   return (
-    <Suspense fallback={<RoutePending />}>
-      <DealerSupportDetail supportRequestId={search.id} />
-    </Suspense>
+    <DealerRouteGuard>
+      <Suspense fallback={<RoutePending />}>
+        <DealerSupportDetail supportRequestId={search.id} />
+      </Suspense>
+    </DealerRouteGuard>
   )
 }

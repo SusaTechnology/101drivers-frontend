@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import RoutePending from '@/components/shared/RoutePending'
 const DealerSettings = lazy(() => import('@/components/pages/dealer-setting'))
 import { createFileRoute } from '@tanstack/react-router'
+import { DealerRouteGuard } from '@/components/auth/DealerRouteGuard'
 
 export const Route = createFileRoute('/dealer-settings/')({
   component: RouteComponent,
@@ -9,8 +10,10 @@ export const Route = createFileRoute('/dealer-settings/')({
 
 function RouteComponent() {
   return (
-    <Suspense fallback={<RoutePending />}>
-      <DealerSettings />
-    </Suspense>
+    <DealerRouteGuard>
+      <Suspense fallback={<RoutePending />}>
+        <DealerSettings />
+      </Suspense>
+    </DealerRouteGuard>
   )
 }
