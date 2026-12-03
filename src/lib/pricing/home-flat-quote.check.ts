@@ -1,7 +1,7 @@
 // Quick sanity check for the home-page flat-rate quote module.
-// Run: npx tsx src/lib/pricing/home-flat-quote.test.ts
+// Run: npx tsx src/lib/pricing/home-flat-quote.check.ts
 //
-// (Not a vitest test — same convention as calculate.test.ts.)
+// (Not a vitest test — same convention as calculate.check.ts.)
 
 import { calculateHomeFlatQuote, HOME_FLAT_QUOTE_CONFIG } from './home-flat-quote';
 

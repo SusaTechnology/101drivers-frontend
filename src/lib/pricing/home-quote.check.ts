@@ -1,8 +1,8 @@
 // Quick sanity check for the home-quote adapter.
-// Run: npx tsx src/lib/pricing/home-quote.test.ts
+// Run: npx tsx src/lib/pricing/home-quote.check.ts
 //
-// (Not a vitest test — same convention as calculate.test.ts and
-// home-flat-quote.test.ts.)
+// (Not a vitest test — same convention as calculate.check.ts and
+// home-flat-quote.check.ts.)
 //
 // Verifies:
 //   1. The fallback path (liveConfig = null) produces the SAME numbers

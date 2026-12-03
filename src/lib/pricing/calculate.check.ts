@@ -1,5 +1,5 @@
 // Quick sanity check for the shared pricing utility.
-// Run: npx tsx /home/z/my-project/repo/src/lib/pricing/calculate.test.ts
+// Run: npx tsx /home/z/my-project/repo/src/lib/pricing/calculate.check.ts
 
 import { calculatePricing, type PricingCalcConfig } from './calculate';
 

@@ -10,6 +10,11 @@
  *   - `?key=` present  → POST /api/admin-gate/unlock { key }
  *                        (response also carries a signed token to store)
  *   - mirror cookie    → admin_gate_ok=1, same-origin only, no network
+ *                        (+ one background /status probe per page load
+ *                        so the sliding 30-day renewal keeps firing —
+ *                        an admin who already opened the link never
+ *                        re-enters a key while they keep using the
+ *                        system)
  *   - otherwise        → GET  /api/admin-gate/status — the API accepts
  *                        the httpOnly cookie OR an x-admin-gate-token
  *                        header with the stored token (cookie-blocked
@@ -27,8 +32,10 @@
  * redirect sends the visitor.
  *
  * The unlocked flag lives in memory only: one probe per hard page load,
- * no probes during SPA navigation, and an expired cookie is caught on
- * the next reload.
+ * no probes during SPA navigation. An expired cookie is caught on the
+ * next reload — and for admins who visit at least once a month the
+ * background renewal probe re-issues the credentials before that can
+ * ever happen.
  */
 
 const API_BASE = import.meta.env.VITE_API_URL;
@@ -112,6 +119,59 @@ function hasMirrorCookie(): boolean {
 let unlocked = false;
 let pendingUnlock: Promise<boolean> | null = null;
 
+/**
+ * One renewal probe per page session. The mirror fast-path below fires
+ * this so the door STAYS open: the sliding 30-day rotation only happens
+ * inside GET /status, and without this probe an admin who always rides
+ * the fast path would watch both credentials expire untouched at day 30
+ * and be asked for a key again — which the owner explicitly does not
+ * want. The key exists to keep STRANGERS out; an admin who already
+ * opened the link keeps using the system on the normal route URLs while
+ * the cookie quietly rotates.
+ */
+let renewalProbeFired = false;
+
+function renewGateCredentialInBackground(): void {
+  if (renewalProbeFired) return;
+  renewalProbeFired = true;
+
+  const headers: Record<string, string> = {};
+  const token = storedGateToken();
+  if (token) headers["x-admin-gate-token"] = token;
+  void fetch(STATUS_ENDPOINT, { credentials: "include", headers })
+    .then(async (response) => {
+      if (response.ok) {
+        // Renewal (if due) landed via Set-Cookie on this very response;
+        // keep the fallback token in sync for cookie-blocked browsers.
+        try {
+          const body = (await response.json()) as { gateToken?: unknown };
+          if (body?.gateToken) storeGateToken(body.gateToken);
+        } catch {
+          // No JSON body — cookie-only renewal is fine.
+        }
+        return;
+      }
+      if (response.status === 401) {
+        // The server saw BOTH credentials and rejected them — the gate
+        // secret rotated (kill switch) or everything is stale. Re-lock:
+        // wipe every local credential so the next gate check (navigation
+        // or reload) takes the network path, gets 401, and bounces to /.
+        clearGateToken();
+        try {
+          document.cookie = "admin_gate_ok=; Max-Age=0; path=/";
+        } catch {
+          // Ignore — the memory flag below already re-locks this session.
+        }
+        unlocked = false;
+      }
+    })
+    .catch(() => {
+      // Network error — the still-valid mirror cookie stays the truth for
+      // this session (network failures never lock admins out); the probe
+      // retries on the next hard page load.
+    });
+}
+
 function postUnlock(key: string): Promise<boolean> {
   return fetch(UNLOCK_ENDPOINT, {
     method: "POST",
@@ -182,9 +242,14 @@ export async function ensureAdminGateUnlocked(
     if (ok) return true;
   }
 
-  // Same-origin mirror cookie: door open without touching the network.
+  // Same-origin mirror cookie: door open without touching the network —
+  // no spinner, no flash (the fast path stays). But it must not SUPPRESS
+  // the renewal: fire the background /status probe so the sliding 30-day
+  // rotation keeps the door open for as long as the admin keeps using
+  // the system (see renewGateCredentialInBackground).
   if (hasMirrorCookie()) {
     unlocked = true;
+    renewGateCredentialInBackground();
     return true;
   }
 
