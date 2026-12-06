@@ -257,6 +257,15 @@ export default function TestReferralLookupPage() {
 
         {/* ── Footer ── */}
         <div className="text-center mt-6 space-y-2">
+          {/* The three referral terms in one sentence (owner request) —
+              identical to the schedule on /referral-terms and the cards. */}
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl mx-auto">
+            Referral rewards are paid to the person who shared the code: $10 when a
+            business customer you refer completes their first paid delivery (up to
+            $300 per rolling 30 days, business referrals only), $5 when a personal
+            customer you refer completes their first paid delivery, and $50 when an
+            independent driver you refer signs up and completes their 5th booked job.
+          </p>
           <p className="text-[11px] text-slate-400 dark:text-slate-500">
             101 Drivers · Referral Program ·{" "}
             <Link to="/referral-terms" className="underline hover:text-slate-600 dark:hover:text-slate-300">
