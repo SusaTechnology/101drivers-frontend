@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import {
   FileText, HelpCircle, Save, Loader2, ArrowLeft, Plus, Trash2,
-  Shield, Download, Handshake, Lock,
+  Shield, Download, Handshake, Lock, Gift, Eye, EyeOff,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -206,6 +206,31 @@ const CUSTOMER_PRIVACY_HTML = `<h2>Customer Privacy Policy</h2>
 <p>For any questions or concerns about this Privacy Policy, contact: <a href="mailto:support@101drivers.com">support@101drivers.com</a></p>
 <div class="blockquote"><p><strong>Placeholder content.</strong> This Customer Privacy Policy is provided as a starting point. An administrator must review and refine it with legal counsel before publishing. This Privacy Policy is distinct from the driver-facing Privacy Policy.</p></div>`
 
+// Draft content for the Referral Program Terms — the publish-gated key.
+// Pre-loaded via "Import Current" so the owner can send it for legal
+// review, edit the wording here, and only then flip PUBLISHED (the
+// public /referral-terms page shows a placeholder until then).
+const REFERRAL_TERMS_HTML = `<h2>Referral Program Terms</h2>
+<p><em>Draft — effective date to be set when published.</em></p>
+<p>101 Drivers, Inc. operates a marketplace that connects customers with independent drivers. These Referral Program Terms govern the 101 Drivers referral program. In the program, referrers earn rewards when the people they refer use the platform — as customers, or as independent drivers choosing their own jobs. Referral rewards are paid to the person who shared the referral code, not to the person who signs up with it.</p>
+<h3>Reward Schedule</h3>
+<ul>
+<li><strong>$10.00</strong> when a business customer you refer completes their first paid delivery, up to <strong>$300.00</strong> per rolling 30 days. The $300.00 cap applies to business referrals only.</li>
+<li><strong>$5.00</strong> when a personal customer you refer completes their first paid delivery.</li>
+<li><strong>$50.00</strong> when an independent driver you refer signs up and completes their 5th booked job.</li>
+</ul>
+<h3>Program Rules</h3>
+<ul>
+<li>Rewards are paid only while the referral program is active. If the program is paused, pending referrals stay pending until the program resumes or the referral's time window ends.</li>
+<li>Each referral carries a time window, counted from signup, shown in the referrer's referral card. A referral that does not reach its trigger within the window expires without a reward.</li>
+<li>Business referral rewards beyond the $300.00 rolling 30-day cap are forfeited, not deferred. The rolling cap applies to business referrals only; personal customer and independent driver rewards are not capped.</li>
+<li>Customer referral rewards are one-time per referred customer, paid after their first paid delivery. Independent driver referral rewards are one-time per referred driver.</li>
+<li>Reward amounts are credits or payouts as shown in the referrer's account: customer referrers receive account credits applied to future services; driver referrers receive payouts through the standard driver payout process.</li>
+<li>Self-referrals, duplicate accounts, and referrals obtained through spam, misrepresentation, or paid advertising that misuses the 101 Drivers brand may be void, and rewards from them may be reversed.</li>
+<li>The figures in these terms follow the program settings in effect when a reward becomes due and may be adjusted by the platform.</li>
+</ul>
+<div class="blockquote"><p><strong>Draft for legal review.</strong> Remove this note before publishing.</p></div>`
+
 const CONTENT_SECTIONS = [
   { key: 'customer-agreement', label: 'Customer Agreement', icon: Handshake, type: 'richtext', importHtml: CUSTOMER_AGREEMENT_HTML },
   { key: 'customer-terms', label: 'Customer Terms of Service', icon: FileText, type: 'richtext', importHtml: CUSTOMER_TERMS_HTML },
@@ -213,6 +238,7 @@ const CONTENT_SECTIONS = [
   { key: 'agreement', label: 'Independent Driver Agreement', icon: Handshake, type: 'richtext', importHtml: AGREEMENT_HTML },
   { key: 'terms', label: 'Driver Terms of Service', icon: FileText, type: 'richtext', importHtml: TERMS_HTML },
   { key: 'privacy', label: 'Driver Privacy Policy', icon: Shield, type: 'richtext', importHtml: PRIVACY_HTML },
+  { key: 'referral-terms', label: 'Referral Program Terms', icon: Gift, type: 'richtext', importHtml: REFERRAL_TERMS_HTML, publishable: true },
   { key: 'help-driver', label: 'Driver Help FAQs', icon: HelpCircle, type: 'faq', importHtml: null },
   { key: 'help-customer', label: 'Customer Help FAQs', icon: HelpCircle, type: 'faq', importHtml: null },
 ]
@@ -222,6 +248,11 @@ export default function AdminContentPage() {
   const [activeKey, setActiveKey] = useState('agreement')
   const [content, setContent] = useState<string>('')
   const [faqs, setFaqs] = useState<Array<{ question: string; answer: string }>>([])
+  // Publish gate for publishable sections (referral-terms): the row stores
+  // { published, content } and the public page renders the content only
+  // when published=true. The admin flips it here AFTER legal review and
+  // clicks Save.
+  const [published, setPublished] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   // Refs for auto-scrolling to newly added FAQ items.
@@ -246,6 +277,7 @@ export default function AdminContentPage() {
     setIsLoading(true)
     setContent('')
     setFaqs([])
+    setPublished(false)
 
     fetch(`${API_BASE}/api/content/${activeKey}`)
       .then((r) => (r.ok ? r.json() : null))
@@ -256,6 +288,9 @@ export default function AdminContentPage() {
             setContent(typeof data.content === 'string' ? data.content : '')
           } else {
             setFaqs(Array.isArray(data.content) ? data.content : [])
+          }
+          if (activeSection.publishable) {
+            setPublished(data.published === true)
           }
         }
       })
@@ -273,7 +308,13 @@ export default function AdminContentPage() {
 
   const handleSave = () => {
     setIsSaving(true)
-    const body = activeSection.type === 'richtext' ? { content } : { content: faqs }
+    // Publishable sections also send the publish gate; other keys keep
+    // the plain { content } body the backend has always expected.
+    const body = activeSection.publishable
+      ? { content, published }
+      : activeSection.type === 'richtext'
+        ? { content }
+        : { content: faqs }
     // authFetch refreshes an expired access token on 401 and retries.
     authFetch(`${API_BASE}/api/content/${activeKey}`, {
       method: 'PUT',
@@ -389,8 +430,41 @@ export default function AdminContentPage() {
                       scrolling through long content. top-16 lg:top-20 = navbar
                       height. bg matches card so content scrolls under cleanly. */}
                   <div className="sticky top-16 lg:top-20 z-20 -mx-4 px-4 py-3 mb-3 bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
-                    <h2 className="text-lg font-black">{activeSection.label}</h2>
-                    <p className="text-xs text-slate-500 mt-1">Edit the content below. Changes will appear on the public site after you click Save.</p>
+                    <div className="flex items-center justify-between gap-3">
+                      <h2 className="text-lg font-black">{activeSection.label}</h2>
+                      {/* Publish gate for publishable sections: badge shows
+                          the CURRENT saved+pending state; the button flips
+                          it locally and Save Changes persists it. */}
+                      {activeSection.publishable && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={cn(
+                              'text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full',
+                              published
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                                : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+                            )}
+                          >
+                            {published ? 'Published' : 'Draft'}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="rounded-xl gap-1.5 h-8 text-xs"
+                            onClick={() => setPublished(!published)}
+                            title={published ? 'Unpublish from the public site' : 'Publish on the public site'}
+                          >
+                            {published ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            {published ? 'Unpublish' : 'Publish'}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {activeSection.publishable
+                        ? 'Edit the wording, then Save. The public /referral-terms page shows a placeholder until you click Publish and Save.'
+                        : 'Edit the content below. Changes will appear on the public site after you click Save.'}
+                    </p>
                   </div>
                   {content ? (
                     <RichTextEditor key={activeKey} content={content} onChange={setContent} />

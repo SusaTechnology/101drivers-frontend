@@ -259,7 +259,7 @@ export default function TestReferralLookupPage() {
         <div className="text-center mt-6 space-y-2">
           <p className="text-[11px] text-slate-400 dark:text-slate-500">
             101 Drivers · Referral Program ·{" "}
-            <Link to="/about" className="underline hover:text-slate-600 dark:hover:text-slate-300">
+            <Link to="/referral-terms" className="underline hover:text-slate-600 dark:hover:text-slate-300">
               Learn more
             </Link>
           </p>

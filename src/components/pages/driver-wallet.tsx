@@ -242,13 +242,12 @@ export default function DriverWalletPage() {
 
   // Build the human-readable description string for the "Refer a Friend" card.
   // Every number comes from the LIVE program config (/referrals/program-config)
-  // so admin changes show up here immediately:
-  //   - bonusAmount  = perDeliveryReferredBonusCents — the referrer's one-shot
-  //     bonus when the referred driver completes their Nth paid delivery
-  //   - triggerCount = perDeliveryBonusTriggerCount (my-stats also exposes
-  //     it as `triggerCount`)
-  //   - windowDays   = referralWindowDays — the payout window counted from
-  //     the referred driver's signup (past it, the referral expires UNPAID)
+  // so admin changes show up here immediately. Copy follows the owner's
+  // canonical referral terms — "independent driver" and "booked job",
+  // never staff-recruitment language ("join", "become drivers", "recruit",
+  // "hire"). Drivers can refer independent drivers and personal customers
+  // (per the who-refers-whom role matrix) but NOT businesses — so the $10
+  // business-referral amount is intentionally NOT listed on this card.
   const buildReferralDescription = () => {
     const bonusAmount =
       typeof referralConfigData?.perDeliveryReferredBonusCents === 'number' &&
@@ -261,12 +260,13 @@ export default function DriverWalletPage() {
         : null) ??
       referralConfig.triggerCount ??
       5
-    const windowDays =
-      typeof referralConfigData?.referralWindowDays === 'number' && referralConfigData.referralWindowDays >= 1
-        ? referralConfigData.referralWindowDays
-        : 30
+    const residentialAmount =
+      typeof referralConfigData?.residentialReferralAmountCents === 'number' &&
+      referralConfigData.residentialReferralAmountCents > 0
+        ? referralConfigData.residentialReferralAmountCents / 100
+        : 5
 
-    return `Share your unique referral link with friends who want to become drivers. When they sign up using your link and complete ${triggerCount} paid deliveries within ${windowDays} days of their signup, you earn $${bonusAmount}. Refer as many friends as you want.`
+    return `Earn $${bonusAmount} when an independent driver you refer signs up and completes their ${triggerCount}th booked job, and $${residentialAmount} when a personal customer you refer completes their first paid delivery.`
   }
 
   // ── Fetch real earnings data ───────────────────────────────
@@ -807,8 +807,12 @@ export default function DriverWalletPage() {
                   <Gift className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div className="space-y-1.5">
+                  {/* Title without an amount: the card lists the two rewards a
+                      driver referrer can actually earn ($50 independent driver,
+                      $5 personal customer) — the legacy tier figure that used
+                      to sit here ($150) is not part of the advertised terms. */}
                   <CardTitle className="text-lg font-black">
-                    Refer a Friend &amp; Earn ${referralConfig.referredRewardAmount ?? 50}
+                    Refer a Friend &amp; Earn
                   </CardTitle>
                   <CardDescription className="text-sm leading-relaxed">
                     {referralConfigLoading
@@ -817,6 +821,14 @@ export default function DriverWalletPage() {
                         ? buildReferralDescription()
                         : 'The referral program is currently paused. Your accrued rewards remain yours — see Referral History below for your past referrals and earnings.'}
                   </CardDescription>
+                  {/* Authoritative reward schedule — same deep link as the
+                      customer referral card. */}
+                  <a
+                    href="/referral-terms"
+                    className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
+                  >
+                    Referral Program Terms
+                  </a>
                 </div>
               </div>
             </div>

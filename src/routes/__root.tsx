@@ -63,6 +63,7 @@ const NOINDEX_PREFIXES = [
   '/insurance-portal',
   '/live-track',
   '/track/',
+  '/referral',  // public referral page aliases (/referral, /referral/:code) — not indexable
   '/test-referral/',  // public referral-lookup pages — shareable but not indexable
   '/quote-details',
   '/quote-confirmation',

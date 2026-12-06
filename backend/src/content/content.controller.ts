@@ -14,6 +14,12 @@ import { PrismaService } from "../prisma/prisma.service";
  * No schema changes, no migrations.
  *
  * Valid keys: privacy, terms, help-driver, help-customer
+ *
+ * "referral-terms" is PUBLISH-GATED: its row stores an object
+ * { published: boolean, content: string }. The public site renders the
+ * content only when published=true (the owner flips the flag after the
+ * lawyer has reviewed the wording). Other keys keep storing plain
+ * strings / arrays exactly as before.
  */
 @swagger.ApiTags("content")
 @common.Controller("content")
@@ -25,6 +31,7 @@ export class ContentController {
     "customer-terms",
     "privacy",
     "terms",
+    "referral-terms",
     "help-driver",
     "help-customer",
   ]);
@@ -44,6 +51,9 @@ export class ContentController {
   /**
    * GET /api/content/:key
    * Public — returns { key, content } or { key, content: null } if not set.
+   * For the publish-gated "referral-terms" key it also returns the
+   * `published` flag, so the public page can show a placeholder until the
+   * admin flips it (after legal review).
    */
   @common.Get(":key")
   async getContent(@common.Param("key") key: string) {
@@ -54,6 +64,18 @@ export class ContentController {
     const setting = await this.prisma.appSetting.findUnique({
       where: { key: this.toDbKey(key) },
     });
+
+    if (key.toLowerCase() === "referral-terms") {
+      const val = setting ? (setting.value as any) : null;
+      if (val && typeof val === "object" && !Array.isArray(val)) {
+        return {
+          key,
+          content: typeof val.content === "string" ? val.content : null,
+          published: val.published === true,
+        };
+      }
+      return { key, content: null, published: false };
+    }
 
     if (!setting) {
       return { key, content: null };
@@ -68,14 +90,19 @@ export class ContentController {
   /**
    * PUT /api/content/:key
    * Admin only — updates the content.
-   * Body: { content: string | any[] }
+   * Body: { content: string | any[], published?: boolean }
+   *
+   * For the publish-gated "referral-terms" key the row stores the object
+   * { published, content }; `published` defaults to FALSE so content can
+   * never go public accidentally — the admin toggles it in the editor
+   * after legal review.
    */
   @common.Put(":key")
   @common.UseGuards(defaultAuthGuard.DefaultAuthGuard, nestAccessControl.ACGuard)
   @nestAccessControl.UseRoles({ resource: "User", action: "update", possession: "any" })
   async updateContent(
     @common.Param("key") key: string,
-    @common.Body() body: { content: any }
+    @common.Body() body: { content: any; published?: boolean }
   ) {
     if (!this.isValidKey(key)) {
       throw new common.NotFoundException(`Unknown content key: ${key}`);
@@ -87,6 +114,15 @@ export class ContentController {
 
     const dbKey = this.toDbKey(key);
     const value = body.content as any;
+
+    if (key.toLowerCase() === "referral-terms") {
+      await this.prisma.appSetting.upsert({
+        where: { key: dbKey },
+        update: { value: { published: body.published === true, content: value } },
+        create: { key: dbKey, value: { published: body.published === true, content: value } },
+      });
+      return { success: true, key, published: body.published === true, message: "Content updated successfully." };
+    }
 
     await this.prisma.appSetting.upsert({
       where: { key: dbKey },

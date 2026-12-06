@@ -191,28 +191,32 @@ export function ReferralCodeCard({ referrerType, className, collapsible = false 
     if (!configData) return "Loading referral program info…";
     if (!isActive) return "The referral program is currently paused.";
     if (referrerType === "DRIVER") {
-      // V3 spec: Drivers referring drivers earn $50 when the referred
-      // driver completes their 5th paid delivery — within 30 days of the
-      // driver's signup. No per-delivery payout for referred drivers.
-      // NOTE: the trigger count is perDeliveryBonusTriggerCount — the old
-      // code read requiredDeliveries (legacy TIERED field, default 30).
+      // Canonical referral terms (owner-approved copy): "independent
+      // driver" + "booked job", never staff-recruitment language.
+      // Drivers can refer independent drivers and personal customers
+      // (who-refers-whom role matrix) but NOT businesses — so the $10
+      // business-referral amount is intentionally NOT listed here.
+      // Amounts stay dynamic from the live program config; the full
+      // schedule lives at /referral-terms (linked under the description).
       const bonusAmount = configData.perDeliveryReferredBonusCents
         ? configData.perDeliveryReferredBonusCents / 100
         : 50;
       const triggerCount = configData.perDeliveryBonusTriggerCount ?? 5;
-      const windowDays = configData.referralWindowDays ?? 30;
-      return `Earn $${bonusAmount} when an independent driver you refer completes ${triggerCount} paid deliveries within ${windowDays} days of their signup. Refer as many as you want — codes never expire.`;
+      const residentialAmount = configData.residentialReferralAmountCents
+        ? configData.residentialReferralAmountCents / 100
+        : 5;
+      return `Earn $${bonusAmount} when an independent driver you refer signs up and completes their ${triggerCount}th booked job, and $${residentialAmount} when a personal customer you refer completes their first paid delivery.`;
     }
     // CUSTOMER — V3 spec: one-time first-delivery rewards, keyed to the
     // referred customer's TYPE (not the referrer's):
     //   referred BUSINESS customer → $10 once (rolling 30-day $300 cap)
     //   referred PERSONAL customer → $5 once (no cap)
-    // Plus $50 when a referred INDEPENDENT DRIVER completes their 5th
-    // paid delivery. Marketplace phrasing per the owner: "independent
-    // driver" and "booked job" — never anything that reads like staff
-    // recruitment. The full reward schedule lives on the Terms page
-    // (linked below the description). Amounts stay dynamic — they come
-    // from the live program config the admin can tune.
+    // Plus $50 when a referred INDEPENDENT DRIVER signs up and completes
+    // their 5th booked job. Marketplace phrasing per the owner — never
+    // anything that reads like staff recruitment. The full reward
+    // schedule lives at /referral-terms (linked below the description).
+    // Amounts stay dynamic — they come from the live program config the
+    // admin can tune.
     const businessCents = configData.businessReferralAmountCents ?? 1000;
     const residentialCents = configData.residentialReferralAmountCents ?? 500;
     const bonusCents = configData.perDeliveryReferredBonusCents ?? 5000;
@@ -295,10 +299,11 @@ export function ReferralCodeCard({ referrerType, className, collapsible = false 
               <CardDescription className="text-sm leading-relaxed">
                 {rewardDescription}
               </CardDescription>
-              {/* The authoritative reward schedule — deep-links to the
-                  Referral Program Terms section on the Terms page. */}
+              {/* The authoritative reward schedule — the dedicated
+                  Referral Program Terms page (publish-gated until the
+                  owner confirms legal review). */}
               <a
-                href="/terms#referral-program"
+                href="/referral-terms"
                 className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
               >
                 Referral Program Terms

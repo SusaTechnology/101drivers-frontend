@@ -129,13 +129,14 @@ export default function TestReferralPage({ code }: Props) {
 
   // ── SEO meta — these public referral pages are shareable but
   // individually not very useful for search engines, so the root route
-  // adds `noindex, nofollow` via NOINDEX_PREFIXES (we added '/test-referral/'
-  // there). Page title + description are still useful for social previews.
+  // adds `noindex, nofollow` via NOINDEX_PREFIXES ('/test-referral/' and
+  // its '/referral' alias live there). Page title + description are still
+  // useful for social previews.
   const seoTitle = data?.found
     ? `You're invited by ${data.referrerName ?? "a 101drivers referrer"} — 101 Drivers`
     : "Referral Code — 101 Drivers";
   const seoDescription = data?.found
-    ? "Sign up with a friend's referral code and earn rewards when you complete paid deliveries."
+    ? "Use this referral code when you sign up. Referral rewards are paid to the person who shared the code, per the Referral Program Terms."
     : "Resolve a 101drivers referral code to see whose code it is and where to sign up.";
 
   // Full absolute signup URLs — used ONLY by the print-only URL lines
@@ -436,7 +437,7 @@ export default function TestReferralPage({ code }: Props) {
         <div className="text-center mt-6 space-y-2">
           <p className="text-[11px] text-slate-400 dark:text-slate-500">
             101 Drivers · Referral Program ·{" "}
-            <Link to="/about" className="underline hover:text-slate-600 dark:hover:text-slate-300">
+            <Link to="/referral-terms" className="underline hover:text-slate-600 dark:hover:text-slate-300">
               Learn more
             </Link>
           </p>
