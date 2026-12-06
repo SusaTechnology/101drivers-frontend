@@ -14,6 +14,7 @@ import {
   Menu,
   X,
   Gavel,
+  Gift,
   CheckCircle,
   Shield,
   Mail,
@@ -40,6 +41,21 @@ export default function TermsOfService() {
       .then(data => { if (data?.content) setDbContent(data.content) })
       .catch(() => {})
       .finally(() => setLoadingContent(false))
+  }, [])
+
+  // Deep link: /terms#referral-program — the referral cards on the
+  // dashboards link straight here. The browser's native hash scroll
+  // fires before React renders, so it never lands on its own; scroll
+  // once the section exists (covers both full loads and SPA nav).
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        if (window.location.hash === '#referral-program') {
+          document.getElementById('referral-program')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+      } catch { /* ignore */ }
+    }, 150)
+    return () => clearTimeout(t)
   }, [])
 
   // Header component
@@ -278,6 +294,71 @@ export default function TermsOfService() {
         </Card>
       </main>
       )}
+
+      {/* Referral Program Terms — rendered OUTSIDE the CMS-content
+          conditional so the dashboards' "Referral Program Terms" deep
+          link (/terms#referral-program) always has a target, whether or
+          not the DB content row exists. Wording mirrors the referral
+          card (owner-approved phrasing; final copy under review). The
+          figures are set in the admin program settings and read live at
+          payout time — the note below says exactly that. */}
+      <section id="referral-program" className="scroll-mt-24">
+        <main className="w-full max-w-[1024px] mx-auto px-6 lg:px-8 py-10 lg:py-14">
+          <Card className="border-slate-200 dark:border-slate-800 rounded-3xl hover:shadow-xl transition-shadow">
+            <CardContent className="p-7 sm:p-10">
+              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <Gift className="h-5 w-5 text-lime-500" />
+                Referral Program Terms
+              </h2>
+              <div className="mt-3 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                <p className="leading-relaxed">
+                  101 Drivers is a marketplace — referrers earn rewards when the people
+                  they refer use the platform, either as customers or as independent
+                  drivers choosing their own jobs. The current reward schedule is:
+                </p>
+                <ul className="space-y-2 list-disc pl-5">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                    <span>
+                      <span className="font-bold text-slate-900 dark:text-white">$10.00</span> per
+                      referred business customer, paid after that customer completes their
+                      first paid delivery.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                    <span>
+                      A <span className="font-bold text-slate-900 dark:text-white">$300.00</span> cap
+                      per rolling 30 days applies to business referrals only.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                    <span>
+                      <span className="font-bold text-slate-900 dark:text-white">$5.00</span> per
+                      referred personal customer, paid after their first paid delivery.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                    <span>
+                      <span className="font-bold text-slate-900 dark:text-white">$50.00</span> per
+                      referred independent driver, paid after the referred driver completes
+                      their 5th paid delivery.
+                    </span>
+                  </li>
+                </ul>
+                <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Rewards are paid only while the referral program is active and are subject
+                  to per-referral time windows and eligibility rules administered in the
+                  platform. The figures above follow the program settings in effect when a
+                  reward becomes due and may be adjusted by the platform.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </main>
+      </section>
 
       <Footer />
     </div>
