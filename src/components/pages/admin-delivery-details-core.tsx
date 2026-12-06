@@ -119,7 +119,7 @@ const AdminDeliveryDetails: React.FC = () => {
               onClick={handleAssignDriver}
               className="bg-primary text-slate-950 hover:bg-primary/90 rounded-2xl"
             >
-              Assign / Reassign Driver
+              Post Request to Marketplace
             </Button>
             <Button
               variant="outline"
@@ -409,7 +409,7 @@ const AdminDeliveryDetails: React.FC = () => {
                   onClick={handleAssignDriver}
                   className="bg-primary text-slate-950 hover:bg-primary/90 w-full rounded-2xl"
                 >
-                  Assign / Reassign Driver
+                  Post Request to Marketplace
                 </Button>
                 <Button
                   variant="outline"

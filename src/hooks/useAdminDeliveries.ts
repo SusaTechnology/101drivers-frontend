@@ -376,7 +376,7 @@ export function useAssignDriver(deliveryId: string) {
   return useDataMutation<AssignDriverResponse, AssignDriverRequest>({
     apiEndPoint: `${API_BASE_URL}/api/deliveryRequests/${deliveryId}/assign-driver`,
     method: 'POST',
-    successMessage: 'Driver assigned successfully',
+    successMessage: 'Request posted to the marketplace',
     invalidateQueryKey: [
       ['admin-deliveries'],
       ['admin-delivery-detail', deliveryId],
@@ -405,7 +405,7 @@ export function useReassignDriver(deliveryId: string) {
   return useDataMutation<AssignDriverResponse, ReassignDriverRequest>({
     apiEndPoint: `${API_BASE_URL}/api/deliveryRequests/${deliveryId}/reassign`,
     method: 'PATCH',
-    successMessage: 'Driver reassigned successfully',
+    successMessage: 'Request posted back to the marketplace',
     invalidateQueryKey: [
       ['admin-deliveries'],
       ['admin-delivery-detail', deliveryId],

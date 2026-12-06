@@ -311,15 +311,15 @@ export default function DriverJobDetailsPage() {
     const msg = error?.message || ''
 
     if (status === 410 || msg?.includes('no longer available') || msg?.includes('already been booked')) {
-      toast.error('This gig is no longer available', {
+      toast.error('This job is no longer available', {
         description: 'Another driver may have already accepted it.',
       })
     } else if (status === 403 || msg?.includes('not approved')) {
       toast.error('Account not approved', {
-        description: 'Your driver account must be approved before booking gigs.',
+        description: 'Your driver account must be approved before you can book jobs.',
       })
     } else {
-      toast.error('Failed to book gig', {
+      toast.error('Failed to book job', {
         description: msg || 'Something went wrong. Please try again.',
       })
     }

@@ -186,7 +186,7 @@ export default function DriverBookedLaterPage() {
                 My Bookings
               </div>
               <div className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Upcoming Gigs
+                Upcoming Jobs
               </div>
             </div>
           </div>
@@ -221,12 +221,12 @@ export default function DriverBookedLaterPage() {
             <div className="w-10 h-10 rounded-2xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
               <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             </div>
-            Upcoming Gigs
+            Upcoming Jobs
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
             {bookedDeliveries.length > 0
-              ? `You have ${bookedDeliveries.length} gig${bookedDeliveries.length > 1 ? 's' : ''} scheduled. When you arrive at the pickup location, tap this card to start the checklist.`
-              : 'No gigs booked yet. Browse available gigs and tap "Book for Later" to queue them up.'}
+              ? `You have ${bookedDeliveries.length} job${bookedDeliveries.length > 1 ? 's' : ''} booked. When you arrive at the pickup location, tap this card to start the checklist.`
+              : 'No jobs booked yet. Browse available jobs and tap "Book for Later" to queue them up.'}
           </p>
         </div>
 
@@ -240,7 +240,7 @@ export default function DriverBookedLaterPage() {
               No bookings yet
             </h2>
             <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 text-center max-w-sm">
-              When you find a gig you like, tap "Book for Later" on the gig details page to add it here.
+              When you find a job you like, tap "Book for Later" on the job details page to add it here.
             </p>
             <Link to="/driver/job-list">
               <Button className="mt-6 rounded-2xl px-6 font-extrabold lime-btn">
@@ -393,7 +393,7 @@ export default function DriverBookedLaterPage() {
                         <div className="mt-3 flex items-start gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900/30">
                           <AlertCircle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
                           <p className="text-[11px] text-amber-800 dark:text-amber-200 font-semibold">
-                            Complete your current active delivery first, then tap this card to start this gig.
+                            Complete your current active delivery first, then tap this card to start this job.
                           </p>
                         </div>
                       )}
@@ -417,7 +417,7 @@ export default function DriverBookedLaterPage() {
                   How it works
                 </p>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                  Tap your scheduled gig when you're at the pickup location to open the checklist. Complete the checklist, then tap "Start Trip." You must finish any active delivery before you can start the next one.
+                  Tap your scheduled job when you're at the pickup location to open the checklist. Complete the checklist, then tap "Start Trip." You must finish any active delivery before you can start the next one.
                 </p>
               </div>
             </div>

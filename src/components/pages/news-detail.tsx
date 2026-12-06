@@ -49,10 +49,12 @@ export default function NewsDetailPage({ slug }: { slug: string }) {
   if (!post) {
     return (
       <div className="min-h-screen bg-background-light dark:bg-background-dark">
+        {/* Deleted/unknown slug — never indexable, no self-canonical (AB5 item 32) */}
         <SEOHead
           title="Announcement not found | 101 Drivers"
           description="This news announcement could not be found."
-          canonicalUrl={`https://101drivers.com/news/${slug}`}
+          noindex
+          noCanonical
         />
         <NavBar />
         <ContentNotFound label="announcement" backTo="/news" backLabel="Back to news" />

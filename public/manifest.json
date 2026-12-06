@@ -1,7 +1,7 @@
 {
   "short_name": "101 Drivers",
-  "name": "101 Drivers - Vehicle Delivery Service",
-  "description": "California's premier vehicle delivery service for dealers and drivers",
+  "name": "101 Drivers",
+  "description": "Online marketplace that connects businesses with vetted, insured independent drivers.",
   "icons": [
     {
       "src": "/icons/icon-72x72.png",
@@ -70,9 +70,7 @@
   "theme_color": "#f8fafc",
   "background_color": "#f8fafc",
   "categories": [
-    "business",
-    "logistics",
-    "transportation"
+    "business"
   ],
   "screenshots": [],
   "shortcuts": [

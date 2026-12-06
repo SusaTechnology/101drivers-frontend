@@ -42,10 +42,12 @@ export default function CareerDetailPage({ slug }: { slug: string }) {
   if (!role) {
     return (
       <div className="min-h-screen bg-background-light dark:bg-background-dark">
+        {/* Deleted/unknown slug — never indexable, no self-canonical (AB5 item 32) */}
         <SEOHead
           title="Role not found | 101 Drivers"
           description="This job posting could not be found."
-          canonicalUrl={`https://101drivers.com/careers/${slug}`}
+          noindex
+          noCanonical
         />
         <NavBar />
         <ContentNotFound label="job posting" backTo="/careers" backLabel="Back to careers" />
@@ -146,9 +148,13 @@ export default function CareerDetailPage({ slug }: { slug: string }) {
             >
               Apply for this role
             </a>
-            <p className="mt-4 text-xs text-slate-400 dark:text-slate-500 leading-relaxed">
-              101 Drivers Inc. is an equal opportunity employer.
-            </p>
+            {/* EEO line on staff roles only — the independent-contractor
+                driving role must not read as employment (owner, AB5 list). */}
+            {role.slug !== "delivery-driver-contractor" && (
+              <p className="mt-4 text-xs text-slate-400 dark:text-slate-500 leading-relaxed">
+                101 Drivers Inc. is an equal opportunity employer.
+              </p>
+            )}
           </section>
 
           <Link

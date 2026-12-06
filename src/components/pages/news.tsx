@@ -24,8 +24,8 @@ function NewsPage() {
   return (
     <div className="min-h-screen bg-background-light dark:bg-background-dark">
       <SEOHead
-        title="News | 101 Drivers — California Vehicle Delivery"
-        description="Product updates, service changes, and company announcements from 101 Drivers — California's flat-rate vehicle pickup and delivery service."
+        title="News | 101 Drivers"
+        description="Company announcements from 101 Drivers, an online marketplace that connects businesses with vetted, insured independent drivers."
         canonicalUrl="https://101drivers.com/news"
         schema={{
           "@context": "https://schema.org",

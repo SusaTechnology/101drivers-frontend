@@ -763,11 +763,11 @@ export class NotificationEventEngine {
       type: EnumNotificationEventType.DELIVERY_BOOKED,
       templateCode: "delivery-booked",
       toEmail,
-      subject: "Your delivery is booked — Driver assigned",
+      subject: "Your delivery is booked — an independent driver booked it",
       body: [
         `Hi ${displayName},`,
         "",
-        `${driverName} has accepted your delivery request.`,
+        `${driverName} has booked your delivery request.`,
         `Pickup: ${delivery.pickupAddress}`,
         `Drop-off: ${delivery.dropoffAddress}`,
         `Status: ${delivery.status}`,
@@ -877,7 +877,7 @@ async notifyTripStarted(input: {
       body: [
         `Hi ${customerFirstName},`,
         "",
-        "Your driver has started the trip. You can follow the vehicle live:",
+        "The independent driver has started the trip. You can follow the vehicle live:",
         "",
         ...this.buildTripStartedTrackingLines({
           trackingUrl: input.trackingUrl,
@@ -1247,7 +1247,7 @@ async notifyLockInCaptured(input: {
     "Base fee captured",
     `A non-refundable base fee of $${lockInAmount.toFixed(2)} has been charged to your card. This compensates the driver for arriving and starting the trip.`,
     "The remaining balance will be charged when the delivery is completed. If the trip is cancelled after this point, the base fee is non-refundable.",
-    "You can track your driver's progress in real time from your dashboard.",
+    "You can track the independent driver's progress in real time from your dashboard.",
   ];
 
   await this.queueAndSend({
@@ -1259,7 +1259,7 @@ async notifyLockInCaptured(input: {
     type: EnumNotificationEventType.PAYMENT_CAPTURED,
     templateCode: "lock-in-captured-customer",
     toEmail: customerEmail,
-    subject: `Your driver has started — base fee of $${lockInAmount.toFixed(2)} captured`,
+    subject: `The independent driver has started — base fee of $${lockInAmount.toFixed(2)} captured`,
     body: bodyLines.join("\n"),
     payload: {
       deliveryId: delivery.id,
@@ -1385,7 +1385,7 @@ async notifyTripCompleted(input: {
 
         await this.mailService.sendMail({
           to: email,
-          subject: "How was your delivery? Rate your driver",
+          subject: "How was your delivery? Rate your independent driver",
           html: `
             <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111; max-width: 480px; margin: 0 auto;">
               <div style="text-align: center; margin-bottom: 24px;">
@@ -1680,7 +1680,7 @@ async notifyTripCompleted(input: {
 
     const reasonMessages: Record<string, string> = {
       pickup_window_passed:
-        "The pickup window for your delivery has passed without a driver being assigned. Your delivery has been automatically expired. You can create a new delivery with an updated schedule at any time.",
+        "The pickup window for your delivery has passed without an independent driver booking it. Your delivery has been automatically expired. You can create a new delivery with an updated schedule at any time.",
       draft_stale_7_days:
         "Your delivery draft has been inactive for over 7 days and has been automatically expired. You can create a new delivery at any time.",
       quoted_stale_48_hours:
@@ -3270,7 +3270,7 @@ async notifyTripCompleted(input: {
       const bodyLines = [
         `Hi ${driverName},`,
         "",
-        "The delivery you were assigned to has been cancelled.",
+        "The job you booked has been cancelled.",
         `Pickup: ${delivery.pickupAddress}`,
         `Drop-off: ${delivery.dropoffAddress}`,
         `Status: ${delivery.status}`,

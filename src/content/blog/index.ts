@@ -1,35 +1,20 @@
 import type { BlogPost } from "../types";
 
-import { flatRatePricing } from "./flat-rate-pricing";
-import { keyHandoverChecklist } from "./key-handover-checklist";
-import { pickupToDropoff } from "./pickup-to-dropoff";
-import { bestCarDeliveryServiceCalifornia } from "./best-car-delivery-service-california";
-import { carDeliveryVsDrivingYourself } from "./car-delivery-vs-driving-yourself";
-import { dealershipVehicleTransportGuide } from "./dealership-vehicle-transport-guide";
-import { howMuchDoesVehicleTransportCostCalifornia } from "./how-much-does-vehicle-transport-cost-california";
-import { transportCarLosAngelesToSanDiego } from "./transport-car-los-angeles-to-san-diego";
-
 /**
- * Blog registry — the single source of truth for the blog section.
+ * Blog registry — fallback ONLY; the CMS is the source of truth.
  *
- * To add a post: create ./<slug>.ts following the BlogPost shape
- * (see ../types.ts), import it below, and list it in POSTS. The blog
- * index cards and the /blog/$slug detail pages are BOTH generated from
- * this array — no page or route edits, no hard-coded links.
+ * The hard-coded fallback posts were REMOVED (AB5 wording list, item 26):
+ * they still carried old flat-rate / per-mile / discount / "we deliver"
+ * copy that would surface if the CMS call ever failed, and crawlers could
+ * read them in the bundle. The CMS (admin panel) now solely drives the
+ * blog index and the /blog/$slug detail pages; with the API unreachable
+ * the index shows its empty state and unknown slugs show the in-page
+ * not-found (an API 404 was already authoritative before this change).
+ *
+ * To add a fallback post: create ./<slug>.ts following the BlogPost shape
+ * (see ../types.ts), import it below, and list it in POSTS.
  */
-const POSTS: BlogPost[] = [
-  // Owner-authored articles (extracted verbatim from the hand-built
-  // route pages they replaced — routes are generated from this registry).
-  bestCarDeliveryServiceCalifornia,
-  carDeliveryVsDrivingYourself,
-  dealershipVehicleTransportGuide,
-  howMuchDoesVehicleTransportCostCalifornia,
-  transportCarLosAngelesToSanDiego,
-  // Sample posts.
-  flatRatePricing,
-  keyHandoverChecklist,
-  pickupToDropoff,
-];
+const POSTS: BlogPost[] = [];
 
 /** Newest first (sorted copy — the registry itself is never mutated). */
 export const BLOG_POSTS: BlogPost[] = [...POSTS].sort((a, b) =>

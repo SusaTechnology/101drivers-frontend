@@ -90,8 +90,8 @@ export default function QuoteConfirmation() {
     },
     {
       step: 2,
-      title: 'Match',
-      description: 'Driver assignment based on availability, scheduling window, and policy.',
+      title: 'Book',
+      description: 'Drivers choose jobs based on their own availability.',
       icon: Users,
     },
     {
@@ -250,15 +250,16 @@ export default function QuoteConfirmation() {
                     </p>
                     <p className="mt-3 text-[13px] text-slate-600 dark:text-slate-400 leading-relaxed">
                       The driver will need this PIN when they arrive to pick up your vehicle.
-                      Keep it ready and only share it with the assigned driver at pickup.
-                      This PIN serves as your digital authorization for the vehicle release.
+                      Keep it ready and only share it with the independent driver who booked
+                      your request, at pickup. This PIN serves as your digital authorization
+                      for the vehicle release.
                     </p>
                   </CardContent>
                 </Card>
 
                 <p className="text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Your delivery has been requested successfully. Our team will review the details 
-                  and match you with an available driver. You'll receive status updates 
+                  Your request has been posted to the marketplace. An independent
+                  driver will choose to book it, and you'll receive status updates
                   <span className="font-bold"> by email</span> at each step.
                 </p>
 

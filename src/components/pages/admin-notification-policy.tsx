@@ -198,7 +198,7 @@ const DEFAULT_NOTIFICATION_POLICY = {
     },
     {
       eventCode: "DELIVERY.ASSIGNMENT_UPDATED",
-      eventName: "Driver assigned / changed",
+      eventName: "Driver booked / changed",
       recipients: ["Customer", "Dealer", "Driver"],
       channels: {
         email: true,
@@ -1306,7 +1306,7 @@ export default function AdminNotificationPolicyPage() {
                       eventRuleForm.watch("eventCode").includes("ASSIGNMENT")
                         ? "Driver"
                         : role === "driver"
-                          ? "Assigned Driver"
+                          ? "Booked Driver"
                           : role}
                     </span>
                   </Label>

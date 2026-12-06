@@ -17,6 +17,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Apple, Play, Globe, Smartphone } from "lucide-react";
 
 import { Brand } from "@/lib/items/brand";
+import { SEOHead } from "@/components/shared/SEOHead";
 
 const APP_STORE_URL = import.meta.env.VITE_APP_STORE_URL || "";
 const PLAY_STORE_URL = import.meta.env.VITE_PLAY_STORE_URL || "";
@@ -57,6 +58,13 @@ function DownloadPage() {
 
   return (
     <div className="min-h-screen w-full bg-background flex items-center justify-center px-4 py-10">
+      {/* Per-page head (AB5 list, item 4): stops Google from treating this
+          page as a duplicate of the homepage, which served the shell head. */}
+      <SEOHead
+        title="Get the 101 Drivers App | 101 Drivers"
+        description="The 101 Drivers app is on the way. Until then, everything works at 101drivers.com."
+        canonicalUrl="https://101drivers.com/download"
+      />
       <div className="w-full max-w-sm rounded-2xl border bg-card shadow-sm p-6 sm:p-8 text-center space-y-5">
         <div className="flex justify-center">
           <Brand />
@@ -65,6 +73,8 @@ function DownloadPage() {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
           <Smartphone className="h-6 w-6 text-primary" />
         </div>
+
+        <h1 className="text-lg font-bold">Get the 101 Drivers App</h1>
 
         {storeUrl ? (
           <p className="text-sm text-muted-foreground">

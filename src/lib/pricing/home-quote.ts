@@ -150,13 +150,13 @@ function round2(n: number): number {
  * Build the human-readable `formula` block from the flat-rate config
  * + the actual distance quoted.
  *
- *   description: "Flat rate: $X covers the first Y miles, then $Z per additional mile."
+ *   description: the standard pricing sentence (no per-mile dollar
+ *     figure is ever shown to customers — AB5 wording list).
  *   expression:  "$X + max(0, 50 − Y) × $Z = $146.00"
  *   label:       "Flat Rate"
  *
- * The description string is what the empty-state JSX renders under the
- * "Service Price" heading before the user enters addresses — so it has
- * to advertise the policy using LIVE values, not the hard-coded ones.
+ * NOTE: the formula block is currently not rendered by any page; the
+ * description is kept marketplace-safe in case it ever is.
  */
 function buildFlatFormulaBlock(opts: {
   baseFee: number;
@@ -165,10 +165,10 @@ function buildFlatFormulaBlock(opts: {
   miles: number;
   total: number;
 }): HomeQuoteResult['formula'] {
-  const { baseFee, flatMiles, perMileRate, miles, total } = opts;
+  const { miles, total } = opts;
   return {
-    description: `Flat rate: $${baseFee} covers the first ${flatMiles} miles, then $${perMileRate.toFixed(2)} per additional mile.`,
-    expression: `$${baseFee} + max(0, ${miles} − ${flatMiles}) × $${perMileRate.toFixed(2)} = $${total.toFixed(2)}`,
+    description: 'Flat $101 for the first 25 miles, or tiered per-mile pricing. Get an instant quote at 101drivers.com.',
+    expression: `max(0, ${miles} − 25) additional miles → $${total.toFixed(2)}`,
     label: 'Flat Rate',
   };
 }
@@ -246,20 +246,19 @@ export function calculateHomeQuote(
 }
 
 /**
- * The advertised rate summary for the empty-state UI and JSON-LD.
+ * The advertised rate summary for the empty-state UI.
  *
- * Returns the LIVE values when a flat-rate (PER_MILE) config is
- * supplied, otherwise the hard-coded fallback. Used in two places:
- *   1. The "Service Price" empty-state subtitle on the home page
- *      ("Flat-rate pricing: $X covers the first Y miles, then $Z/mile…")
- *   2. The JSON-LD `Offer.description` structured-data string.
+ * Returns the LIVE base fee/miles when a flat-rate (PER_MILE) config is
+ * supplied, otherwise the hard-coded fallback. Used by the "Service
+ * Price" empty-state subtitle on the home page.
  *
- * Both of those used to be hard-coded — this helper centralizes the
- * "advertise the current rate" string so admin changes propagate
- * everywhere.
+ * The description is the OWNER-APPROVED standard pricing sentence: the
+ * per-mile dollar figure ($Z/mile) is NEVER shown to customers — not on
+ * the page, not on quotes, receipts, emails or PDFs (AB5 wording list).
+ * Business accounts see their own rate in their account.
  *
  * NOTE: If a CATEGORY_ABC config is passed, it is treated as `null`
- * (landing page always advertises flat-rate, never tiered).
+ * (landing page always advertises the standard sentence, never tiered).
  */
 export function getAdvertisedRateSummary(
   liveConfig: PublicPricingConfig | null,
@@ -281,7 +280,7 @@ export function getAdvertisedRateSummary(
       baseFee,
       flatMiles,
       perMileRate,
-      description: `Flat rate: $${baseFee} covers the first ${flatMiles} miles, then $${perMileRate.toFixed(2)} per additional mile. Insurance and transaction fees included.`,
+      description: 'Flat $101 for the first 25 miles, or tiered per-mile pricing. Get an instant quote at 101drivers.com.',
     };
   }
 
@@ -294,6 +293,6 @@ export function getAdvertisedRateSummary(
     baseFee,
     flatMiles,
     perMileRate,
-    description: `Flat rate: $${baseFee} covers the first ${flatMiles} miles, then $${perMileRate.toFixed(2)} per additional mile. Insurance and transaction fees included.`,
+    description: 'Flat $101 for the first 25 miles, or tiered per-mile pricing. Get an instant quote at 101drivers.com.',
   };
 }

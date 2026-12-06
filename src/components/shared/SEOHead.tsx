@@ -10,13 +10,16 @@ export interface SEOHeadProps {
   twitterCard?: 'summary' | 'summary_large_image'
   schema?: Record<string, unknown> | Array<Record<string, unknown>>
   noindex?: boolean
+  /** Remove the canonical link instead of setting one (404 / 410 screens
+      must not advertise a self-canonical for a URL that doesn't exist). */
+  noCanonical?: boolean
 }
 
-const DEFAULT_TITLE = '101 Drivers — Car Pickup & Delivery Service in California | Flat Rate'
+const DEFAULT_TITLE = '101 Drivers — Online Marketplace for Vehicle Pickup & Return in California'
 const DEFAULT_DESCRIPTION =
-  "California's flat-rate car pickup & delivery service. Dealers & individuals get instant quotes, real-time GPS tracking, and insured vehicle transport across Southern California. Santa Monica to LA & beyond."
+  '101 Drivers is an online marketplace that connects businesses with vetted, insured independent drivers. Businesses post a request, and an independent driver chooses to book the job. Instant quotes, live tracking, and insurance on every move.'
 const DEFAULT_IMAGE = 'https://101drivers.com/og-image.png'
-const DEFAULT_IMAGE_ALT = '101 Drivers — Flat-rate vehicle delivery service in California'
+const DEFAULT_IMAGE_ALT = '101 Drivers — online marketplace for vehicle pickup and return in California'
 const BASE_URL = 'https://101drivers.com'
 
 function setOrCreateMeta(selector: string, attributeName: string, attributeValue: string, content: string) {
@@ -49,6 +52,7 @@ export function SEOHead({
   twitterCard = 'summary_large_image',
   schema,
   noindex = false,
+  noCanonical = false,
 }: SEOHeadProps) {
   useEffect(() => {
     // 1. Update Title
@@ -62,20 +66,37 @@ export function SEOHead({
     if (noindex) {
       setOrCreateMeta('meta[name="robots"]', 'name', 'robots', 'noindex, nofollow')
     }
+    // Coordinate with the root-route robots effect (__root.tsx): that
+    // effect runs on every pathname and would otherwise overwrite this
+    // page's noindex (child effects run before the parent's). Keyed by
+    // pathname so pages WITHOUT SEOHead fall back to the root effect's
+    // own decision.
+    if (typeof window !== 'undefined') {
+      ;(window as unknown as { __SEO_NOINDEX__: { path: string; noindex: boolean } }).__SEO_NOINDEX__ =
+        { path: window.location.pathname, noindex }
+    }
 
-    // 4. Canonical URL
+    // 4. Canonical URL — removed entirely on not-found / gone screens so a
+    //    dead URL never advertises a self-referencing canonical.
     const canonical =
       canonicalUrl ||
       (typeof window !== 'undefined'
         ? `${BASE_URL}${window.location.pathname === '/home' ? '/' : window.location.pathname}`
         : BASE_URL)
-    setOrCreateLink('canonical', canonical)
+    const canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null
+    if (noCanonical) {
+      canonicalEl?.remove()
+    } else {
+      setOrCreateLink('canonical', canonical)
+    }
 
     // 5. Open Graph
     setOrCreateMeta('meta[property="og:title"]', 'property', 'og:title', title)
     setOrCreateMeta('meta[property="og:description"]', 'property', 'og:description', description)
     setOrCreateMeta('meta[property="og:type"]', 'property', 'og:type', ogType)
-    setOrCreateMeta('meta[property="og:url"]', 'property', 'og:url', canonical)
+    if (!noCanonical) {
+      setOrCreateMeta('meta[property="og:url"]', 'property', 'og:url', canonical)
+    }
     setOrCreateMeta('meta[property="og:image"]', 'property', 'og:image', ogImage)
     setOrCreateMeta('meta[property="og:image:alt"]', 'property', 'og:image:alt', ogImageAlt)
     setOrCreateMeta('meta[property="og:site_name"]', 'property', 'og:site_name', '101 Drivers')
@@ -101,7 +122,7 @@ export function SEOHead({
     } else if (scriptEl) {
       scriptEl.remove()
     }
-  }, [title, description, canonicalUrl, ogType, ogImage, ogImageAlt, twitterCard, schema, noindex])
+  }, [title, description, canonicalUrl, ogType, ogImage, ogImageAlt, twitterCard, schema, noindex, noCanonical])
 
   return null
 }

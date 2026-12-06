@@ -422,11 +422,11 @@ export default function DriverCompletedDetailsPage() {
             <span>Completed: {formatDate(gig.updatedAt)} at {formatTime(gig.updatedAt)}</span>
           </div>
         )}
-        {/* Assigned date */}
+        {/* Booked date (field name stays assignedAt — backend key) */}
         {gig.assignedAt && (
           <div className="flex items-center gap-2 text-[14px] font-medium text-slate-500 dark:text-slate-400">
             <Calendar className="w-4 h-4 text-slate-400" />
-            <span>Assigned: {formatDate(gig.assignedAt)} at {formatTime(gig.assignedAt)}</span>
+            <span>Booked: {formatDate(gig.assignedAt)} at {formatTime(gig.assignedAt)}</span>
           </div>
         )}
         {/* ETA */}

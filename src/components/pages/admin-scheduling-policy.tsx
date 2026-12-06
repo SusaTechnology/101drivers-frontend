@@ -1078,7 +1078,7 @@ export default function AdminSchedulingPolicyPage() {
               {[
                 { name: 'active', label: 'Active', desc: 'Enable this policy for scheduling' },
                 { name: 'afterHoursEnabled', label: 'After Hours Enabled', desc: 'Allow scheduling outside normal hours' },
-                { name: 'requiresOpsConfirmation', label: 'Requires Ops Confirmation', desc: 'Manual confirmation required before dispatch' },
+                { name: 'requiresOpsConfirmation', label: 'Requires Ops Confirmation', desc: 'Manual confirmation required before the request is listed for drivers to book' },
               ].map(({ name, label, desc }) => (
                 <div key={name} className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                   <div>

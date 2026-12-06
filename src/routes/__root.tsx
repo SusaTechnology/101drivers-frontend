@@ -82,6 +82,13 @@ function useRobotsMeta() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
   useEffect(() => {
+    // A page whose SEOHead requested noindex (e.g. the 404 screen) owns
+    // the robots meta for this pathname — the child effect already ran
+    // and set it; don't stomp it back to "index, follow".
+    const seoFlag = (window as unknown as { __SEO_NOINDEX__?: { path: string; noindex: boolean } })
+      .__SEO_NOINDEX__
+    if (seoFlag?.path === pathname && seoFlag?.noindex === true) return
+
     const isSecure = NOINDEX_PREFIXES.some((prefix) =>
       prefix.endsWith('/')
         ? pathname.startsWith(prefix)

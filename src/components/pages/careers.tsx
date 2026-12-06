@@ -49,8 +49,8 @@ function CareersPage() {
   return (
     <div className="min-h-screen bg-background-light dark:bg-background-dark">
       <SEOHead
-        title="Careers | 101 Drivers — California Vehicle Delivery"
-        description="Join 101 Drivers. Open roles in operations, support, and independent contractor driving across Greater Los Angeles, California."
+        title="Careers | 101 Drivers"
+        description="Open staff roles at 101 Drivers, an online marketplace that connects businesses with vetted, insured independent drivers. Independent drivers sign up through the in-app flow, not through Careers."
         canonicalUrl="https://101drivers.com/careers"
         schema={{
           "@context": "https://schema.org",
@@ -74,11 +74,11 @@ function CareersPage() {
             Careers at 101 Drivers
           </h1>
           <p className="text-sm lg:text-base text-slate-500 dark:text-slate-400 mt-3 leading-relaxed">
-            We are a fast-growing car delivery service opening service areas
-            across Southern California for businesses, dealerships, rental
-            companies, repair shops, and individuals who need personal vehicle
-            deliveries — pickup from a shop, drop-off at a dealership, or
-            straight to your door, with documented proof at every step.
+            101 Drivers is an online marketplace that connects businesses with
+            vetted, insured independent drivers. Businesses post a request, and
+            an independent driver chooses to book the job. This page lists open
+            staff roles only — independent drivers sign up through the in-app
+            flow, not through Careers.
           </p>
         </section>
 
@@ -134,9 +134,8 @@ function CareersPage() {
             />
           )}
           <p className="text-xs text-slate-400 dark:text-slate-500 mt-6 leading-relaxed">
-            101 Drivers Inc. is an equal opportunity employer. Independent
-            contractor driving is not employment — drivers join through the
-            in-app onboarding flow instead of this page.
+            Independent contractor driving is not employment — drivers join
+            through the in-app onboarding flow instead of this page.
           </p>
         </section>
       </main>

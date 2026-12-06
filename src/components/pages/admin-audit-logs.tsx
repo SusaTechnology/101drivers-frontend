@@ -180,7 +180,7 @@ const ACTION_CONFIG: Record<AuditAction, { label: string; color: string; icon: R
     label: 'Delivery Reassigned', 
     color: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', 
     icon: <ArrowRight className="h-3 w-3" />,
-    description: 'Delivery reassigned to another driver'
+    description: 'Request posted back to the marketplace'
   },
   PRICING_UPDATE: { 
     label: 'Pricing Update', 

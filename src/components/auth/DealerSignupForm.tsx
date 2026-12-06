@@ -1197,9 +1197,9 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                           disabled={isPending}
                         />
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Anything our driver should know on site — suite
-                          number, gate code, preferred door. Saved with your
-                          business details.
+                          Anything the independent driver should know on site —
+                          suite number, gate code, preferred door. Saved with
+                          your business details.
                         </p>
                       </div>
                     )}
@@ -1832,9 +1832,8 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                     </div>
                   )}
                   <p className="text-lg text-slate-600 dark:text-slate-400 mt-3 max-w-md">
-                    Thank you. Our team has received your sign-up request and
-                    will contact you within 1-2 business days to set up your
-                    account.
+                    We received your sign-up. We'll review your vetting and
+                    email you when your account is ready.
                   </p>
                   {submittedEmail && (
                     <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 max-w-md">

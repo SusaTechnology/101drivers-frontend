@@ -255,9 +255,8 @@ export default function IndividualVerifyEmailPage() {
               Sign-up Submitted!
             </h2>
             <p className="text-lg text-slate-600 dark:text-slate-400 max-w-md">
-              Thank you. Our team has received your sign-up request. We will
-              review your details and contact you within 1-2 business days to
-              schedule an onboarding call.
+              We received your sign-up. We'll review your vetting and email
+              you when your account is ready.
             </p>
 
             {/* Status badge */}

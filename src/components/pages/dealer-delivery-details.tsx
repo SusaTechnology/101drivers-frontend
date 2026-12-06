@@ -640,7 +640,7 @@ export default function DealerDeliveryDetails({ deliveryId }: DealerDeliveryDeta
   // Submit rating
   const handleSubmitRating = () => {
     if (!driver) {
-      toast.error('No driver assigned yet')
+      toast.error('No driver booked yet')
       return
     }
     if (ratingStars === 0) {
@@ -661,7 +661,7 @@ export default function DealerDeliveryDetails({ deliveryId }: DealerDeliveryDeta
   // Submit tip — opens Stripe payment modal instead of direct DB record
   const handleTipSubmit = () => {
     if (!driver) {
-      toast.error('No driver assigned yet')
+      toast.error('No driver booked yet')
       return
     }
     if (deliveryData.status !== 'COMPLETED') {
@@ -2158,7 +2158,7 @@ export default function DealerDeliveryDetails({ deliveryId }: DealerDeliveryDeta
             <Card className="border-slate-200 dark:border-slate-800 rounded-3xl hover:shadow-xl transition-shadow">
               <CardHeader className="flex flex-row items-start justify-between gap-4">
                 <div>
-                  <div className="text-[11px] font-black uppercase tracking-widest text-slate-400">Assigned driver</div>
+                  <div className="text-[11px] font-black uppercase tracking-widest text-slate-400">Booked driver</div>
                   <CardTitle className="text-2xl font-black text-slate-900 dark:text-white mt-2">Driver identity</CardTitle>
                   <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">
                     Visible after booking (name, photo, profile).

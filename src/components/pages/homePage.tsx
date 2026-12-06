@@ -80,10 +80,6 @@ import {
 } from "@/lib/pricing/quote-usage";
 import { WhatsAppIcon } from "@/components/shared/WhatsAppSupportButton";
 import { SiteFooter } from "@/components/shared/SiteFooter";
-import {
-  usePublicSocialSettings,
-  deriveSocialEntries,
-} from "@/components/shared/SocialLinks";
 import { usePublicDefaultPricing } from "@/hooks/pricing/usePublicDefaultPricing";
 import { SEOHead } from "../shared/SEOHead";
 
@@ -294,14 +290,9 @@ export default function LandingPage() {
   // Fetch pickup zones (public endpoint)
   const { zones } = usePickupZones();
 
-  // Social profile links for the JSON-LD sameAs below — same public
-  // settings endpoint the footer icons use (shared React Query cache, so
-  // this adds no extra request). WhatsApp is a chat link, not a profile
-  // page, so it is excluded per Google's social-profile guidelines.
-  const { data: socialSettings } = usePublicSocialSettings();
-  const sameAsProfiles = deriveSocialEntries(socialSettings, {
-    includeWhatsApp: false,
-  }).map((entry) => entry.href);
+  // NOTE: the homepage JSON-LD blocks (which used sameAsProfiles) were
+  // removed — the single Organization graph now lives in index.html with
+  // the real social profiles. This hook no longer has a consumer.
 
   // Fetch landing page settings (public endpoint, no auth)
   const { data: settings, isLoading: settingsLoading, isError: settingsError, error: settingsErrorMsg } = useDataQuery<LandingPageSettings>({
@@ -884,95 +875,20 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#F8F9FA] dark:bg-slate-950" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
       <SEOHead
-        title="101 Drivers — Car Pickup & Delivery Service in California | Flat Rate"
-        description="California's flat-rate car pickup & delivery service. Dealers & individuals get instant quotes, real-time GPS tracking, and insured vehicle transport across California."
+        title="101 Drivers — Online Marketplace for Vehicle Pickup & Return in California"
+        description="101 Drivers is an online marketplace that connects businesses with vetted, insured independent drivers. Businesses post a request, and an independent driver chooses to book the job. Instant quotes, live tracking, and insurance on every move."
         canonicalUrl="https://101drivers.com/"
       />
       <NavBar />
       <main className="w-full">
-        {/* ── SEO: DeliveryService & LocalBusiness structured data (JSON-LD) ── */}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "DeliveryService",
-              name: "101 Drivers",
-              description:
-                "California's premier vehicle delivery service. Flat-rate car pickup & delivery across California with real-time GPS tracking and full insurance.",
-              url: "https://101drivers.com/",
-              image: "https://101drivers.com/assets/101drivers-logo.jpg",
-              telephone: "+1-424-313-2168",
-              email: "support@101drivers.com",
-              priceRange: "$$",
-              address: {
-                "@type": "PostalAddress",
-                addressLocality: "Santa Monica",
-                addressRegion: "CA",
-                addressCountry: "US",
-              },
-              geo: {
-                "@type": "GeoCoordinates",
-                latitude: 34.0195,
-                longitude: -118.4912,
-              },
-              areaServed: [
-                { "@type": "AdministrativeArea", name: "Los Angeles County" },
-                { "@type": "AdministrativeArea", name: "Orange County" },
-                { "@type": "AdministrativeArea", name: "Riverside County" },
-                { "@type": "AdministrativeArea", name: "San Bernardino County" },
-                { "@type": "AdministrativeArea", name: "Ventura County" },
-                { "@type": "AdministrativeArea", name: "Santa Barbara County" },
-                { "@type": "AdministrativeArea", name: "San Diego County" },
-                { "@type": "State", name: "California" },
-              ],
-              knowsAbout: [
-                "Vehicle delivery",
-                "Car pickup and delivery",
-                "Dealer vehicle transport",
-                "Flat-rate car delivery",
-                "Automotive logistics",
-              ],
-              sameAs: sameAsProfiles,
-            }),
-          }}
-        />
-        {/* ── SEO: Service structured data ── */}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "Service",
-              name: "Flat-Rate Car Pickup & Delivery Service",
-              serviceType: "Vehicle delivery",
-              provider: {
-                "@type": "DeliveryService",
-                name: "101 Drivers",
-                telephone: "+1-424-313-2168",
-                url: "https://101drivers.com/",
-              },
-              areaServed: {
-                "@type": "State",
-                name: "California",
-              },
-              description:
-                "Flat-rate car pickup & delivery with real-time GPS tracking, photo proof, and full insurance. For dealerships and individuals.",
-              offers: {
-                "@type": "Offer",
-                priceCurrency: "USD",
-                // Price + description pull from the LIVE admin-configured
-                // pricing config when available, falling back to the
-                // hard-coded advertised rate. This keeps the SEO
-                // structured data in sync with whatever the admin set
-                // (no more duplicate hard-coded $101 / 25 / $1.80 strings).
-                price: advertisedRate.baseFee.toFixed(2),
-                description: advertisedRate.description,
-              },
-            }),
-          }}
-        />
-        {/* ── SEO: BreadcrumbList structured data ── */}
+        {/* ── SEO: structured data ──
+            The single Organization + Service + FAQPage + WebSite graph now
+            lives in index.html (server-rendered, no JS needed). The two
+            JS-injected blocks that used to live here (a DeliveryService
+            block and a second Service block) are DELETED — they described
+            a carrier with "premier", "$$", a storefront geo point, and
+            x.com/101drivers, and they conflicted with the site-wide
+            entity. Only the BreadcrumbList stays (it is page-scoped). */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -1040,7 +956,7 @@ export default function LandingPage() {
             ) : (
               <>
                 <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
-                  Choose your delivery type
+                  Choose your request type
                 </h2>
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {/* Business Delivery — the SELECTED card is always the dark
@@ -1080,7 +996,7 @@ export default function LandingPage() {
                           : "text-slate-500 dark:text-slate-400"
                       }`}
                     >
-                      For dealerships, rental companies, and other businesses needing vehicle delivery services
+                      For dealerships, rental companies, and other businesses needing vehicle pickup
                     </p>
                     <p
                       className={`text-[10px] mt-2 font-black uppercase tracking-widest ${
@@ -1604,7 +1520,7 @@ export default function LandingPage() {
               How It Works
             </h2>
             <p className="text-base text-slate-400 dark:text-slate-500 mt-2 italic">
-              We handle every mile like it&apos;s ours.
+              Businesses post a request, and an independent driver chooses to book the job.
             </p>
 
             {/* Delivery step cards — grid on desktop, stack on mobile */}
@@ -1644,7 +1560,7 @@ export default function LandingPage() {
         <section id="dealers" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14 scroll-mt-24">
           <div className="max-w-2xl mx-auto text-center">
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mb-2">
-              Choose your delivery type.
+              Choose your request type.
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-400 mb-8">
               Sign up or log in to get started — pick the option that fits you.
@@ -1660,6 +1576,7 @@ export default function LandingPage() {
                   visible change. Both cards stay <Link>s to their signup
                   flows. */}
               <Link
+                id="dealers-business"
                 to="/auth/dealer-signup"
                 aria-pressed={deliveryType === "BUSINESS"}
                 onClick={() => setSignupCard("BUSINESS")}
@@ -1693,12 +1610,13 @@ export default function LandingPage() {
                   <p className={`text-sm leading-relaxed ${
                     deliveryType === "BUSINESS" ? "text-slate-300 dark:text-slate-400" : "text-slate-600 dark:text-slate-400"
                   }`}>
-                    For dealerships, rental companies, and other business needing vehicle delivery services.
+                    For dealerships, rental companies, and other businesses needing vehicle pickup.
                   </p>
                 </div>
               </Link>
 
               <Link
+                id="dealers-personal"
                 to="/auth/individual-signup"
                 aria-pressed={deliveryType === "PERSONAL"}
                 onClick={() => setSignupCard("PERSONAL")}
@@ -1783,7 +1701,7 @@ export default function LandingPage() {
                   </div>
                   <div className="flex items-start gap-2">
                     <Check className="h-4 w-4 text-lime-500 shrink-0 mt-0.5" />
-                    <p className="text-xs text-slate-600 dark:text-slate-400">Work on your own schedule - no boss, no quotas</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">Choose the jobs you book. Work on your own schedule. See the payout before you book.</p>
                   </div>
                   <div className="flex items-start gap-2">
                     <Check className="h-4 w-4 text-lime-500 shrink-0 mt-0.5" />

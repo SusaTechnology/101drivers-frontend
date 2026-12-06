@@ -37,8 +37,8 @@ export function SiteFooter() {
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-              101 Drivers is a platform that connects drivers with businesses
-              and individuals who need drivers.
+              101 Drivers is an online marketplace that connects businesses with
+              vetted, insured independent drivers.
             </p>
           </div>
 

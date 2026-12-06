@@ -159,8 +159,11 @@ export function calculateHomeFlatQuote(distanceMiles: number): HomeFlatQuoteResu
       total,
     },
     formula: {
-      description: `Flat rate: $${baseFee} covers the first ${flatMiles} miles, then $${perMileRate.toFixed(2)} per additional mile.`,
-      expression: `$${baseFee} + max(0, ${miles} − ${flatMiles}) × $${perMileRate.toFixed(2)} = $${total.toFixed(2)}`,
+      // Standard pricing sentence — the per-mile dollar figure is never
+      // shown to customers (AB5 wording list). This formula block is not
+      // currently rendered anywhere; kept marketplace-safe regardless.
+      description: 'Flat $101 for the first 25 miles, or tiered per-mile pricing. Get an instant quote at 101drivers.com.',
+      expression: `max(0, ${miles} − ${flatMiles}) additional miles → $${total.toFixed(2)}`,
       label: 'Flat Rate',
     },
   };

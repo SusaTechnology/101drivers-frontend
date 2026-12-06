@@ -613,7 +613,7 @@ export default function DriverMapPage() {
                 <Marker
                   position={{ lat: 34.0, lng: -118.3 }}
                   icon={clusterIcon}
-                  onClick={() => toast.info(`${jobs.length} gigs in this area`)}
+                  onClick={() => toast.info(`${jobs.length} jobs in this area`)}
                 />
               )}
               {pickupZones.length > 0 && <PickupZoneOverlay zones={pickupZones} />}

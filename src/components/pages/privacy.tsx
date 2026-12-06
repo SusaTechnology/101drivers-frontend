@@ -692,8 +692,8 @@ export default function PrivacyPolicy() {
                       If you have any questions or concerns about your privacy or anything in this policy, you can contact us at:
                     </P>
                     <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/50">
-                      <a href="mailto:driver@101drivers.com" className="text-lime-500 font-bold hover:underline">
-                        driver@101drivers.com
+                      <a href="mailto:support@101drivers.com" className="text-lime-500 font-bold hover:underline">
+                        support@101drivers.com
                       </a>
                     </div>
 

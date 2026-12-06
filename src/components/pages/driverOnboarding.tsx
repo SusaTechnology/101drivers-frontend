@@ -909,8 +909,8 @@ function DriverOnboardingForm() {
   return (
     <div className="min-h-full bg-slate-50 dark:bg-slate-950">
       <SEOHead
-        title="Become a Driver | 101 Drivers — Vehicle Transport in California"
-        description="Apply to drive with 101 Drivers. Fast weekly payouts, insured trips, upfront route details, and flexible vehicle delivery jobs across Southern California."
+        title="Join as an Independent Driver | 101 Drivers"
+        description="Sign up as an independent driver on 101 Drivers. Browse requests and book the jobs you choose. You see the payout before you book."
         canonicalUrl="https://101drivers.com/driver-onboarding"
       />
       <Header />

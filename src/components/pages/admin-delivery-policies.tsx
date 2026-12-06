@@ -88,8 +88,8 @@ export default function AdminDeliveryPoliciesPage() {
     const buffer = Number(transitBuffer)
 
     if (penaltyFee.trim() === '' || Number.isNaN(penalty) || penalty < 0) {
-      toast.error('Invalid penalty fee', {
-        description: 'The close/cancel penalty fee must be a number of 0 or more.',
+      toast.error('Invalid late-cancellation fee', {
+        description: 'The late-cancellation fee must be a number of 0 or more.',
       })
       return
     }
@@ -143,9 +143,8 @@ export default function AdminDeliveryPoliciesPage() {
                   Delivery Policies
                 </CardTitle>
                 <CardDescription className="text-slate-600 dark:text-slate-400 mt-3 text-sm sm:text-base leading-relaxed">
-                  Global delivery behavior: the close/cancel penalty fee charged when a
-                  driver has already committed to a job, plus job-feed radius and
-                  scheduling buffer defaults.
+                  Global delivery behavior: the late-cancellation fee agreed at
+                  booking, plus job-feed radius and scheduling buffer defaults.
                 </CardDescription>
               </div>
               <Badge variant="outline" className="chip-gray w-fit">
@@ -156,26 +155,28 @@ export default function AdminDeliveryPoliciesPage() {
           </CardHeader>
         </Card>
 
-        {/* Close / cancel penalty */}
+        {/* Late-cancellation fee (formerly labelled "penalty fee" — AB5 wording) */}
         <Card className="border-slate-200 dark:border-slate-800 shadow-lg">
           <CardHeader>
             <CardTitle className="text-xl font-black flex items-center gap-2">
               <AlertCircle className="w-5 h-5 text-primary" />
-              Close / Cancel Penalty Fee
+              Late-Cancellation Fee
             </CardTitle>
             <CardDescription className="text-sm leading-relaxed mt-1">
-              Charged to the customer when a delivery in <strong>BOOKED</strong> or{' '}
-              <strong>ACTIVE</strong> status is closed/cancelled after a driver has
-              committed (accepted the job, is on the way or at pickup). The driver
-              receives <strong>100% of this fee</strong> as a payout. Deliveries closed
-              while still <strong>LISTED</strong> (no driver accepted) are never
-              penalized. Admin cancels always ask first — the fee is opt-in there.
+              Applied to the customer when a <strong>BOOKED</strong> or{' '}
+              <strong>ACTIVE</strong> request is cancelled late — after an
+              independent driver has booked the job (on the way or at pickup).
+              The driver receives <strong>100% of this fee</strong> as a payout.
+              Requests closed while still <strong>LISTED</strong> never carry a
+              fee — an independent driver can decline or ignore a listed request
+              at no charge. Admin cancellations always ask first — the fee is
+              opt-in there.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="max-w-sm">
               <Label htmlFor="penalty-fee" className="text-xs font-bold uppercase tracking-widest text-slate-500">
-                Penalty fee ($)
+                Late-cancellation fee ($)
               </Label>
               <div className="relative mt-2">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
@@ -197,9 +198,9 @@ export default function AdminDeliveryPoliciesPage() {
                 />
               </div>
               <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                Default $48. The delivery close-penalty engine reads this value live —
-                new closings/cancellations use the saved amount immediately, no deploy
-                needed. Set <strong>0</strong> to disable the penalty entirely.
+                Default $48. The engine reads this value live — new
+                cancellations use the saved amount immediately, no deploy
+                needed. Set <strong>0</strong> to disable the fee entirely.
               </p>
             </div>
           </CardContent>

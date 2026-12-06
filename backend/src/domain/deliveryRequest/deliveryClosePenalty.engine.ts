@@ -218,7 +218,7 @@ export class DeliveryClosePenaltyEngine {
         driverId,
         outcome: "no_penalty",
         summary:
-          "A driver has committed to this delivery, but the close penalty is currently disabled ($0) in Delivery Settings. No penalty fee will be applied.",
+          "An independent driver has booked this request, but the late-cancellation fee is currently disabled ($0) in Delivery Settings. No fee will be applied.",
       };
     }
 
@@ -230,7 +230,7 @@ export class DeliveryClosePenaltyEngine {
         driverId,
         outcome: "no_penalty",
         summary:
-          "No driver has committed to this delivery yet (status is not BOOKED or ACTIVE). No penalty fee will be applied and the driver will not receive a payout.",
+          "No independent driver has booked this request yet (status is not BOOKED or ACTIVE). No fee will be applied and the driver will not receive a payout.",
       };
     }
 
@@ -241,7 +241,7 @@ export class DeliveryClosePenaltyEngine {
         penaltyAmountCents: Math.round(penaltyDollars * 100),
         driverId: null,
         outcome: "no_driver",
-        summary: `A driver has committed to this delivery (status: ${delivery.status}), but there is no active driver assignment. The $${penaltyDollars.toFixed(2)} penalty fee can be applied to the customer, but no driver payout will be created.`,
+        summary: `An independent driver has booked this request (status: ${delivery.status}), but there is no active booking record. The $${penaltyDollars.toFixed(2)} late-cancellation fee can be applied to the customer, but no driver payout will be created.`,
       };
     }
 
@@ -251,7 +251,7 @@ export class DeliveryClosePenaltyEngine {
       penaltyAmountCents: Math.round(penaltyDollars * 100),
       driverId,
       outcome: "apply_penalty",
-      summary: `A driver has committed to this delivery (status: ${delivery.status}). A $${penaltyDollars.toFixed(2)} penalty fee will be applied to the customer and paid to the driver.`,
+      summary: `An independent driver has booked this request (status: ${delivery.status}). A $${penaltyDollars.toFixed(2)} late-cancellation fee will be applied to the customer and paid to the driver.`,
     };
   }
 

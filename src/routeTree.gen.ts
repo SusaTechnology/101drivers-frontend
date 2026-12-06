@@ -14,6 +14,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as TestReferralIndexRouteImport } from './routes/test-referral/index'
 import { Route as TermsIndexRouteImport } from './routes/terms/index'
 import { Route as SignupIndexRouteImport } from './routes/signup/index'
+import { Route as ReferralIndexRouteImport } from './routes/referral/index'
+import { Route as ReferralTermsIndexRouteImport } from './routes/referral-terms/index'
 import { Route as QuoteDetailsIndexRouteImport } from './routes/quote-details/index'
 import { Route as QuoteConfirmationIndexRouteImport } from './routes/quote-confirmation/index'
 import { Route as PrivacyIndexRouteImport } from './routes/privacy/index'
@@ -136,7 +138,9 @@ import { Route as AuthAcceptInviteRouteImport } from './routes/auth/accept-invit
 import { Route as AdminUserDetailUserIdRouteImport } from './routes/admin-user-detail/$userId'
 import { Route as TrackTokenIndexRouteImport } from './routes/track/$token/index'
 import { Route as TestReferralCodeIndexRouteImport } from './routes/test-referral/$code/index'
+import { Route as ReferralCodeIndexRouteImport } from './routes/referral/$code/index'
 import { Route as NewsSlugIndexRouteImport } from './routes/news/$slug/index'
+import { Route as CitiesLosAngelesIndexRouteImport } from './routes/cities/los-angeles/index'
 import { Route as CareersSlugIndexRouteImport } from './routes/careers/$slug/index'
 import { Route as BlogSlugIndexRouteImport } from './routes/blog/$slug/index'
 import { Route as AdminPricingConfigCreateIndexRouteImport } from './routes/admin-pricing-config/create/index'
@@ -165,6 +169,16 @@ const TermsIndexRoute = TermsIndexRouteImport.update({
 const SignupIndexRoute = SignupIndexRouteImport.update({
   id: '/signup/',
   path: '/signup/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReferralIndexRoute = ReferralIndexRouteImport.update({
+  id: '/referral/',
+  path: '/referral/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReferralTermsIndexRoute = ReferralTermsIndexRouteImport.update({
+  id: '/referral-terms/',
+  path: '/referral-terms/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const QuoteDetailsIndexRoute = QuoteDetailsIndexRouteImport.update({
@@ -805,9 +819,19 @@ const TestReferralCodeIndexRoute = TestReferralCodeIndexRouteImport.update({
   path: '/test-referral/$code/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReferralCodeIndexRoute = ReferralCodeIndexRouteImport.update({
+  id: '/referral/$code/',
+  path: '/referral/$code/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NewsSlugIndexRoute = NewsSlugIndexRouteImport.update({
   id: '/news/$slug/',
   path: '/news/$slug/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CitiesLosAngelesIndexRoute = CitiesLosAngelesIndexRouteImport.update({
+  id: '/cities/los-angeles/',
+  path: '/cities/los-angeles/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CareersSlugIndexRoute = CareersSlugIndexRouteImport.update({
@@ -956,6 +980,8 @@ export interface FileRoutesByFullPath {
   '/privacy/': typeof PrivacyIndexRoute
   '/quote-confirmation/': typeof QuoteConfirmationIndexRoute
   '/quote-details/': typeof QuoteDetailsIndexRoute
+  '/referral-terms/': typeof ReferralTermsIndexRoute
+  '/referral/': typeof ReferralIndexRoute
   '/signup/': typeof SignupIndexRoute
   '/terms/': typeof TermsIndexRoute
   '/test-referral/': typeof TestReferralIndexRoute
@@ -963,7 +989,9 @@ export interface FileRoutesByFullPath {
   '/admin-pricing-config/create/': typeof AdminPricingConfigCreateIndexRoute
   '/blog/$slug/': typeof BlogSlugIndexRoute
   '/careers/$slug/': typeof CareersSlugIndexRoute
+  '/cities/los-angeles/': typeof CitiesLosAngelesIndexRoute
   '/news/$slug/': typeof NewsSlugIndexRoute
+  '/referral/$code/': typeof ReferralCodeIndexRoute
   '/test-referral/$code/': typeof TestReferralCodeIndexRoute
   '/track/$token/': typeof TrackTokenIndexRoute
 }
@@ -1089,6 +1117,8 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyIndexRoute
   '/quote-confirmation': typeof QuoteConfirmationIndexRoute
   '/quote-details': typeof QuoteDetailsIndexRoute
+  '/referral-terms': typeof ReferralTermsIndexRoute
+  '/referral': typeof ReferralIndexRoute
   '/signup': typeof SignupIndexRoute
   '/terms': typeof TermsIndexRoute
   '/test-referral': typeof TestReferralIndexRoute
@@ -1096,7 +1126,9 @@ export interface FileRoutesByTo {
   '/admin-pricing-config/create': typeof AdminPricingConfigCreateIndexRoute
   '/blog/$slug': typeof BlogSlugIndexRoute
   '/careers/$slug': typeof CareersSlugIndexRoute
+  '/cities/los-angeles': typeof CitiesLosAngelesIndexRoute
   '/news/$slug': typeof NewsSlugIndexRoute
+  '/referral/$code': typeof ReferralCodeIndexRoute
   '/test-referral/$code': typeof TestReferralCodeIndexRoute
   '/track/$token': typeof TrackTokenIndexRoute
 }
@@ -1224,6 +1256,8 @@ export interface FileRoutesById {
   '/privacy/': typeof PrivacyIndexRoute
   '/quote-confirmation/': typeof QuoteConfirmationIndexRoute
   '/quote-details/': typeof QuoteDetailsIndexRoute
+  '/referral-terms/': typeof ReferralTermsIndexRoute
+  '/referral/': typeof ReferralIndexRoute
   '/signup/': typeof SignupIndexRoute
   '/terms/': typeof TermsIndexRoute
   '/test-referral/': typeof TestReferralIndexRoute
@@ -1231,7 +1265,9 @@ export interface FileRoutesById {
   '/admin-pricing-config/create/': typeof AdminPricingConfigCreateIndexRoute
   '/blog/$slug/': typeof BlogSlugIndexRoute
   '/careers/$slug/': typeof CareersSlugIndexRoute
+  '/cities/los-angeles/': typeof CitiesLosAngelesIndexRoute
   '/news/$slug/': typeof NewsSlugIndexRoute
+  '/referral/$code/': typeof ReferralCodeIndexRoute
   '/test-referral/$code/': typeof TestReferralCodeIndexRoute
   '/track/$token/': typeof TrackTokenIndexRoute
 }
@@ -1360,6 +1396,8 @@ export interface FileRouteTypes {
     | '/privacy/'
     | '/quote-confirmation/'
     | '/quote-details/'
+    | '/referral-terms/'
+    | '/referral/'
     | '/signup/'
     | '/terms/'
     | '/test-referral/'
@@ -1367,7 +1405,9 @@ export interface FileRouteTypes {
     | '/admin-pricing-config/create/'
     | '/blog/$slug/'
     | '/careers/$slug/'
+    | '/cities/los-angeles/'
     | '/news/$slug/'
+    | '/referral/$code/'
     | '/test-referral/$code/'
     | '/track/$token/'
   fileRoutesByTo: FileRoutesByTo
@@ -1493,6 +1533,8 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/quote-confirmation'
     | '/quote-details'
+    | '/referral-terms'
+    | '/referral'
     | '/signup'
     | '/terms'
     | '/test-referral'
@@ -1500,7 +1542,9 @@ export interface FileRouteTypes {
     | '/admin-pricing-config/create'
     | '/blog/$slug'
     | '/careers/$slug'
+    | '/cities/los-angeles'
     | '/news/$slug'
+    | '/referral/$code'
     | '/test-referral/$code'
     | '/track/$token'
   id:
@@ -1627,6 +1671,8 @@ export interface FileRouteTypes {
     | '/privacy/'
     | '/quote-confirmation/'
     | '/quote-details/'
+    | '/referral-terms/'
+    | '/referral/'
     | '/signup/'
     | '/terms/'
     | '/test-referral/'
@@ -1634,7 +1680,9 @@ export interface FileRouteTypes {
     | '/admin-pricing-config/create/'
     | '/blog/$slug/'
     | '/careers/$slug/'
+    | '/cities/los-angeles/'
     | '/news/$slug/'
+    | '/referral/$code/'
     | '/test-referral/$code/'
     | '/track/$token/'
   fileRoutesById: FileRoutesById
@@ -1738,6 +1786,8 @@ export interface RootRouteChildren {
   PrivacyIndexRoute: typeof PrivacyIndexRoute
   QuoteConfirmationIndexRoute: typeof QuoteConfirmationIndexRoute
   QuoteDetailsIndexRoute: typeof QuoteDetailsIndexRoute
+  ReferralTermsIndexRoute: typeof ReferralTermsIndexRoute
+  ReferralIndexRoute: typeof ReferralIndexRoute
   SignupIndexRoute: typeof SignupIndexRoute
   TermsIndexRoute: typeof TermsIndexRoute
   TestReferralIndexRoute: typeof TestReferralIndexRoute
@@ -1745,7 +1795,9 @@ export interface RootRouteChildren {
   AdminPricingConfigCreateIndexRoute: typeof AdminPricingConfigCreateIndexRoute
   BlogSlugIndexRoute: typeof BlogSlugIndexRoute
   CareersSlugIndexRoute: typeof CareersSlugIndexRoute
+  CitiesLosAngelesIndexRoute: typeof CitiesLosAngelesIndexRoute
   NewsSlugIndexRoute: typeof NewsSlugIndexRoute
+  ReferralCodeIndexRoute: typeof ReferralCodeIndexRoute
   TestReferralCodeIndexRoute: typeof TestReferralCodeIndexRoute
   TrackTokenIndexRoute: typeof TrackTokenIndexRoute
 }
@@ -1785,6 +1837,20 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup/'
       preLoaderRoute: typeof SignupIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/referral/': {
+      id: '/referral/'
+      path: '/referral'
+      fullPath: '/referral/'
+      preLoaderRoute: typeof ReferralIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/referral-terms/': {
+      id: '/referral-terms/'
+      path: '/referral-terms'
+      fullPath: '/referral-terms/'
+      preLoaderRoute: typeof ReferralTermsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/quote-details/': {
@@ -2641,11 +2707,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TestReferralCodeIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/referral/$code/': {
+      id: '/referral/$code/'
+      path: '/referral/$code'
+      fullPath: '/referral/$code/'
+      preLoaderRoute: typeof ReferralCodeIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/news/$slug/': {
       id: '/news/$slug/'
       path: '/news/$slug'
       fullPath: '/news/$slug/'
       preLoaderRoute: typeof NewsSlugIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cities/los-angeles/': {
+      id: '/cities/los-angeles/'
+      path: '/cities/los-angeles'
+      fullPath: '/cities/los-angeles/'
+      preLoaderRoute: typeof CitiesLosAngelesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/careers/$slug/': {
@@ -2835,6 +2915,8 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyIndexRoute: PrivacyIndexRoute,
   QuoteConfirmationIndexRoute: QuoteConfirmationIndexRoute,
   QuoteDetailsIndexRoute: QuoteDetailsIndexRoute,
+  ReferralTermsIndexRoute: ReferralTermsIndexRoute,
+  ReferralIndexRoute: ReferralIndexRoute,
   SignupIndexRoute: SignupIndexRoute,
   TermsIndexRoute: TermsIndexRoute,
   TestReferralIndexRoute: TestReferralIndexRoute,
@@ -2842,7 +2924,9 @@ const rootRouteChildren: RootRouteChildren = {
   AdminPricingConfigCreateIndexRoute: AdminPricingConfigCreateIndexRoute,
   BlogSlugIndexRoute: BlogSlugIndexRoute,
   CareersSlugIndexRoute: CareersSlugIndexRoute,
+  CitiesLosAngelesIndexRoute: CitiesLosAngelesIndexRoute,
   NewsSlugIndexRoute: NewsSlugIndexRoute,
+  ReferralCodeIndexRoute: ReferralCodeIndexRoute,
   TestReferralCodeIndexRoute: TestReferralCodeIndexRoute,
   TrackTokenIndexRoute: TrackTokenIndexRoute,
 }

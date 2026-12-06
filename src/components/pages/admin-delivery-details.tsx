@@ -156,7 +156,7 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
   // Form states
   const [assignDriverForm, setAssignDriverForm] = useState({
     driverId: '',
-    reason: 'Ops manually assigned nearest approved driver',
+    reason: 'Ops posted the request to the marketplace for independent drivers to book',
   });
   const [approveComplianceNote, setApproveComplianceNote] = useState('VIN and evidence reviewed by operations');
   const [forceCancelReason, setForceCancelReason] = useState('');
@@ -232,13 +232,13 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
 
       deliveryActions.reassignDriver.mutate(payload, {
         onSuccess: () => {
-          toast.success('Driver reassigned successfully');
+          toast.success('Request posted back to the marketplace');
           setAssignDriverOpen(false);
-          setAssignDriverForm({ driverId: '', reason: 'Ops manually assigned nearest approved driver' });
+          setAssignDriverForm({ driverId: '', reason: 'Ops posted the request to the marketplace for independent drivers to book' });
           refetch();
         },
         onError: (err) => {
-          toast.error('Failed to reassign driver', { description: err.message });
+          toast.error('Failed to post the request back to the marketplace', { description: err.message });
         },
       });
     } else {
@@ -250,13 +250,13 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
 
       deliveryActions.assignDriver.mutate(payload, {
         onSuccess: () => {
-          toast.success('Driver assigned successfully');
+          toast.success('Request posted to the marketplace');
           setAssignDriverOpen(false);
-          setAssignDriverForm({ driverId: '', reason: 'Ops manually assigned nearest approved driver' });
+          setAssignDriverForm({ driverId: '', reason: 'Ops posted the request to the marketplace for independent drivers to book' });
           refetch();
         },
         onError: (err) => {
-          toast.error('Failed to assign driver', { description: err.message });
+          toast.error('Failed to post the request to the marketplace', { description: err.message });
         },
       });
     }
@@ -301,8 +301,8 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
             description: `Base fee $${delivery.lockInBaseFee.toFixed(2)} retained — driver keeps $${driverNet} (${driverSharePct}% share). Customer and driver have been emailed.`,
           });
         } else if (applyPenalty && penaltyPreview?.driverCommitted) {
-          toast.success('Delivery cancelled with penalty', {
-            description: `$${(penaltyPreview.penaltyAmountDollars ?? 0).toFixed(2)} penalty applied to the customer and paid to the driver.`,
+          toast.success('Delivery cancelled with a late-cancellation fee', {
+            description: 'Fee applied to the customer and paid to the driver.',
           });
         } else {
           toast.success('Delivery cancelled successfully');
@@ -642,7 +642,7 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
               className="bg-primary text-slate-950 hover:bg-primary/90 rounded-xl"
             >
               <User className="w-4 h-4 mr-1" />
-              Assign Driver
+              Post to Marketplace
             </Button>}
             <Button variant="outline" onClick={handleExportEvidence} className="rounded-xl">
               <Download className="w-4 h-4 mr-1" />
@@ -1241,13 +1241,13 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
                 ) : (
                   <div className="text-center py-4">
                     <User className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-                    <p className="text-sm text-slate-500">No driver assigned</p>
+                    <p className="text-sm text-slate-500">No driver booked yet</p>
                     <Button 
                       size="sm" 
                       onClick={handleAssignDriver}
                       className="mt-2 rounded-xl bg-primary text-slate-950"
                     >
-                      Assign Driver
+                      Post to Marketplace
                     </Button>
                   </div>
                 )}
@@ -1422,7 +1422,7 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
               <CardContent className="p-4 space-y-2">
                 <Button onClick={handleAssignDriver} className="w-full rounded-xl bg-primary text-slate-950">
                   <User className="w-4 h-4 mr-2" />
-                  Assign / Reassign Driver
+                  Post Request to Marketplace
                 </Button>
                 <Button variant="outline" onClick={handleApproveCompliance} className="w-full rounded-xl">
                   <CheckCircle className="w-4 h-4 mr-2" />
@@ -1482,19 +1482,19 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Users className="w-5 h-5 text-primary" />
-              {delivery?.activeAssignment ? 'Reassign Driver' : 'Assign Driver'}
+              {delivery?.activeAssignment ? 'Post Request Back to Marketplace' : 'Post Request to Marketplace'}
             </DialogTitle>
             <DialogDescription>
               {delivery?.activeAssignment 
-                ? 'Current driver will be unassigned and the new driver will take over.'
-                : 'Select a driver to assign to this delivery.'}
+                ? 'The current booking will be released and the request goes back on the marketplace for an independent driver to book.'
+                : 'Select the independent driver to post this request to — they choose to book it.'}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             {/* Current Assignment Info */}
             {delivery?.activeAssignment && (
               <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800">
-                <p className="text-xs text-blue-600 dark:text-blue-400 mb-2">Currently Assigned</p>
+                <p className="text-xs text-blue-600 dark:text-blue-400 mb-2">Currently booked</p>
                 <div className="flex items-center gap-3">
                   {delivery.activeAssignment.driver?.profilePhotoUrl ? (
                     <img 
@@ -1598,7 +1598,7 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
                 deliveryActions.reassignDriver.isPending) && (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               )}
-              {delivery?.activeAssignment ? 'Reassign Driver' : 'Assign Driver'}
+              {delivery?.activeAssignment ? 'Post Request Back to Marketplace' : 'Post Request to Marketplace'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1730,7 +1730,7 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
                     ? 'text-blue-700 dark:text-blue-400'
                     : 'text-slate-600 dark:text-slate-400'
                 }`}>
-                  Close penalty
+                  Close cancellation fee
                 </p>
                 <p className="text-sm text-slate-700 dark:text-slate-300 mt-1">
                   {penaltyPreview.summary}
@@ -1744,13 +1744,13 @@ export default function AdminDeliveryDetailsPage({ deliveryId }: { deliveryId: s
                       className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                     />
                     <span className="text-sm text-slate-700 dark:text-slate-300">
-                      Apply <strong>${penaltyPreview.penaltyAmountDollars?.toFixed(2)}</strong> penalty to customer and pay it to the driver
+                      Apply <strong>${penaltyPreview.penaltyAmountDollars?.toFixed(2)}</strong> late-cancellation fee to the customer and pay it to the driver
                     </span>
                   </label>
                 )}
                 {penaltyPreview.outcome === 'no_driver' && (
                   <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                    No active driver assignment — the penalty can be charged but no driver payout will be created.
+                    No booked driver — the fee can be charged but no driver payout will be created.
                   </p>
                 )}
               </div>

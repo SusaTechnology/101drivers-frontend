@@ -998,7 +998,7 @@ export default function AdminPaymentDetailPage({ paymentId }: AdminPaymentDetail
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center gap-2 text-base">
                     <User className="w-4 h-4 text-primary" />
-                    Assigned Driver
+                    Booked Driver
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-2">

@@ -186,7 +186,7 @@ export function DriverApplicationSubmitted() {
       ),
       iconWrap: "bg-amber-100 dark:bg-amber-900/30",
       title: "Application On Hold",
-      copy: "Your application has been received and is complete — we've simply paused new activations in your area for now. Our team will reach out when we're ready to move forward; no action is needed from you in the meantime.",
+      copy: "We received your sign-up. We'll review your vetting and email you when your account is ready.",
       chip: "On Hold",
       chipWrap: "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800",
       chipIconColor: "text-amber-600 dark:text-amber-400",

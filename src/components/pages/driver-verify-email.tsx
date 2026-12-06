@@ -139,7 +139,7 @@ export default function DriverVerifyEmailPage() {
     headers: { 'x-device-touch': deviceTouchHint() },
     onSuccess: (_data, variables) => {
       toast.success('Application submitted!', {
-        description: "We'll contact you when we need more drivers in your area.",
+        description: "We've added you to the waitlist. We'll let you know when sign-ups open in your area.",
       });
       // Clear session data — safe storage: this is bookkeeping AFTER the
       // backend already created the account. A raw localStorage call here

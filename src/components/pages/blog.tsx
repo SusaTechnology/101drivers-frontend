@@ -24,8 +24,8 @@ function BlogPage() {
   return (
     <div className="min-h-screen bg-background-light dark:bg-background-dark">
       <SEOHead
-        title="Blog | 101 Drivers — California Vehicle Delivery"
-        description="Guides and insights from 101 Drivers: flat-rate pricing, delivery-day checklists, and how documented vehicle transport works across California."
+        title="Blog | 101 Drivers"
+        description="Guides and insights from 101 Drivers: how the marketplace works, how businesses post vehicle pickup requests, and how independent drivers book jobs."
         canonicalUrl="https://101drivers.com/blog"
         schema={{
           "@context": "https://schema.org",

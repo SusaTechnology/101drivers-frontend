@@ -28,14 +28,14 @@ function AboutPage() {
   return (
     <div className="min-h-screen bg-background-light dark:bg-background-dark">
       <SEOHead
-        title="About Us | 101 Drivers — California Vehicle Delivery Marketplace"
-        description="Learn about 101 Drivers: California's compliance-first, flat-rate vehicle delivery service for dealerships and individuals with documented proof and GPS tracking at every step."
+        title="About 101 Drivers | Online Marketplace for Vehicle Pickup & Return"
+        description="101 Drivers is an online marketplace that connects businesses with vetted, insured independent drivers. Businesses post a request, and an independent driver chooses to book the job. Live tracking and photo proof at every step."
         canonicalUrl="https://101drivers.com/about"
         schema={{
           "@context": "https://schema.org",
           "@type": "AboutPage",
           "name": "About 101 Drivers",
-          "description": "Learn about 101 Drivers: California's compliance-first, flat-rate vehicle delivery service for dealerships and individuals.",
+          "description": "101 Drivers is an online marketplace that connects businesses with vetted, insured independent drivers. Businesses post a request, and an independent driver chooses to book the job.",
           "url": "https://101drivers.com/about",
           "mainEntity": {
             "@type": "Organization",
@@ -61,14 +61,15 @@ function AboutPage() {
             </div>
 
             <h1 className="mt-6 text-4xl sm:text-5xl lg:text-6xl font-black leading-[1.06] text-slate-900 dark:text-white">
-              Compliance-first vehicle delivery,
+              Compliance-first vehicle pickup marketplace,
               <span className="text-primary italic"> built for trust.</span>
             </h1>
 
             <p className="mt-6 text-lg lg:text-xl text-slate-600 dark:text-slate-400 leading-relaxed max-w-[720px]">
-              101 Drivers is a California-focused vehicle delivery marketplace
-              designed around a simple idea: get a quote fast, then deliver with
-              documented proof at every step.
+              101 Drivers is an online marketplace that connects businesses with
+              vetted, insured independent drivers. Businesses post a request, and
+              an independent driver chooses to book the job. Get a quote fast,
+              then follow documented proof at every step.
             </p>
 
             <div className="mt-8 flex flex-col sm:flex-row gap-3">
@@ -192,8 +193,8 @@ function AboutPage() {
                       Operations visibility
                     </div>
                     <div className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                      Admin review, driver assignment, and status updates for
-                      all parties.
+                      Admin review and status updates. An independent driver
+                      chooses to book the request.
                     </div>
                   </div>
                 </div>

@@ -285,10 +285,10 @@ export default function DriverStartingLocationPage() {
             )}
           </div>
 
-          {/* ── Current Available Gigs (preview) ─────────────────────── */}
+          {/* ── Current Available Jobs (preview) ─────────────────────── */}
           <div className="space-y-3">
             <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
-              Current Available Gigs
+              Current Available Jobs
               <span className="ml-2 text-[10px] font-semibold text-slate-400 dark:text-slate-500 normal-case tracking-normal">
                 (preview)
               </span>
@@ -305,11 +305,11 @@ export default function DriverStartingLocationPage() {
                   className="w-full rounded-2xl h-11 text-sm font-bold text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-800 hover:bg-teal-50 dark:hover:bg-teal-900/20"
                   onClick={() =>
                     toast.info('Finish signup to claim this job!', {
-                      description: 'Complete your profile to access all available gigs.',
+                      description: 'Complete your profile to access all available jobs.',
                     })
                   }
                 >
-                  See All Available Gigs
+                  See All Available Jobs
                 </Button>
               </div>
             ) : (
@@ -431,7 +431,7 @@ function GigPreviewCard({
           className="w-full rounded-xl h-10 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white dark:bg-teal-600 dark:hover:bg-teal-500"
           onClick={() =>
             toast.info('Finish signup to claim this job!', {
-              description: 'Complete your profile to access all available gigs.',
+              description: 'Complete your profile to access all available jobs.',
             })
           }
         >

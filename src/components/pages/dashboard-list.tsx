@@ -344,7 +344,7 @@ function GigCard({ job, onClick, isMapsLoaded }: { job: JobItem; onClick: () => 
           ? `${extractRouteLabel(conf.pickupAddress)} → ${extractRouteLabel(conf.dropoffAddress)}`
           : 'Your next delivery'
         const parts = [
-          `If you accept this delivery, you'd arrive late for another gig you already booked:`,
+          `If you accept this delivery, you'd arrive late for another job you already booked:`,
           confRoute,
           `That delivery's pickup time: ${confPickup}`,
           conf?.etaMinutes ? `Estimated drive time of that delivery: ${formatDuration(conf.etaMinutes)}` : null,
@@ -381,13 +381,13 @@ function GigCard({ job, onClick, isMapsLoaded }: { job: JobItem; onClick: () => 
     if (reason.includes("Not enough time after your previous delivery") || reason.includes("after your delivery at")) {
       return {
         title: "Schedule Overlap",
-        body: "This delivery overlaps with another one you already have booked. You won\u2019t have enough time to finish your current delivery and get to this pickup on time. Complete your active delivery first, then check back \u2014 this gig may become available.",
+        body: "This delivery overlaps with another one you already have booked. You won\u2019t have enough time to finish your current delivery and get to this pickup on time. Complete your active delivery first, then check back \u2014 this job may become available.",
       }
     }
     if (reason.includes("would make you late for your next booking")) {
       return {
         title: "Would Make You Late",
-        body: "If you accept this delivery, you\u2019d arrive late for another gig you already accepted. You can only accept deliveries that fit your schedule without making you late for your existing bookings.",
+        body: "If you accept this delivery, you\u2019d arrive late for another job you already accepted. You can only accept deliveries that fit your schedule without making you late for your existing bookings.",
       }
     }
     if (reason.includes("too far from your last drop-off") || reason.includes("Pickup is too far")) {
@@ -874,7 +874,7 @@ export default function DriverGigBoardPage() {
             </Link>
             <div className="leading-tight">
               <div className="text-[13px] font-black text-slate-900 dark:text-white">
-                Gig Board (List)
+                Available Jobs (List)
               </div>
             </div>
           </div>
@@ -931,7 +931,7 @@ export default function DriverGigBoardPage() {
       <main className="flex-1 w-full max-w-[480px] mx-auto px-4 sm:px-6 py-4">
         <div className="mb-4">
           <h1 className="text-xl font-black text-slate-900 dark:text-white">
-            Gig Board
+            Available Jobs
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             Available deliveries near you. Tap to see details and book.
@@ -1021,7 +1021,7 @@ export default function DriverGigBoardPage() {
         {/* Section header */}
         <div className="flex items-end justify-between gap-4 mb-3">
           <h2 className="text-sm font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Gigs Nearby ({jobs.length})
+            Jobs Nearby ({jobs.length})
           </h2>
         </div>
 
@@ -1030,7 +1030,7 @@ export default function DriverGigBoardPage() {
           <Card className="border-slate-200 dark:border-slate-700/60 shadow-sm p-8 text-center rounded-2xl">
             <div className="flex flex-col items-center gap-4">
               <RefreshCw className="w-8 h-8 animate-spin text-primary" />
-              <p className="text-sm text-slate-600 dark:text-slate-400">Loading available gigs...</p>
+              <p className="text-sm text-slate-600 dark:text-slate-400">Loading available jobs...</p>
             </div>
           </Card>
         )}
@@ -1040,7 +1040,7 @@ export default function DriverGigBoardPage() {
           <Card className="border-red-200 dark:border-red-900 shadow-sm p-8 rounded-2xl">
             <div className="flex items-center gap-3 text-red-600 dark:text-red-400">
               <AlertCircle className="w-5 h-5" />
-              <p className="text-sm font-semibold">Failed to load gigs. Please try again.</p>
+              <p className="text-sm font-semibold">Failed to load jobs. Please try again.</p>
             </div>
           </Card>
         )}
@@ -1050,7 +1050,7 @@ export default function DriverGigBoardPage() {
           <Card className="border-slate-200 dark:border-slate-700/60 shadow-sm p-8 text-center rounded-2xl">
             <div className="flex flex-col items-center gap-2">
               <Inbox className="w-8 h-8 text-slate-400" />
-              <p className="text-sm text-slate-600 dark:text-slate-400">No gigs available at the moment.</p>
+              <p className="text-sm text-slate-600 dark:text-slate-400">No jobs available at the moment.</p>
             </div>
           </Card>
         )}

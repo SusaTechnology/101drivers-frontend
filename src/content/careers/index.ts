@@ -1,7 +1,6 @@
 import type { JobPosting } from "../types";
 
 import { deliveryDriverContractor } from "./delivery-driver-contractor";
-import { operationsCoordinator } from "./operations-coordinator";
 import { customerSupportSpecialist } from "./customer-support-specialist";
 
 /**
@@ -12,9 +11,10 @@ import { customerSupportSpecialist } from "./customer-support-specialist";
  * index cards and the /careers/$slug detail pages are BOTH generated
  * from this array — no page or route edits, no hard-coded links.
  */
+// operations-coordinator removed: the role is dead (owner) and its old
+// text contained dispatch wording (AB5 wording list).
 const ROLES: JobPosting[] = [
   deliveryDriverContractor,
-  operationsCoordinator,
   customerSupportSpecialist,
 ];
 

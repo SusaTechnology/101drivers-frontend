@@ -1054,7 +1054,7 @@ export default function DealerDashboard() {
               ))}
             </div>
             <div className="space-y-3"><div className="text-sm font-bold text-slate-500 uppercase tracking-wider">Alert Types</div>
-              {[{ key: 'statusUpdates', label: 'Status Updates', desc: 'When delivery status changes' }, { key: 'driverAssigned', label: 'Driver Assigned', desc: 'When a driver books your delivery' }, { key: 'deliveryComplete', label: 'Delivery Complete', desc: 'When delivery is finished' }, { key: 'newMessages', label: 'New Messages', desc: 'Messages from drivers' }].map((item) => (
+              {[{ key: 'statusUpdates', label: 'Status Updates', desc: 'When delivery status changes' }, { key: 'driverAssigned', label: 'Driver Booked', desc: 'When a driver books your delivery' }, { key: 'deliveryComplete', label: 'Delivery Complete', desc: 'When delivery is finished' }, { key: 'newMessages', label: 'New Messages', desc: 'Messages from drivers' }].map((item) => (
                 <div key={item.key} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800"><div><div className="font-bold">{item.label}</div><div className="text-xs text-slate-500">{item.desc}</div></div><Switch checked={notificationSettings[item.key]} onCheckedChange={(checked) => setNotificationSettings({ ...notificationSettings, [item.key]: checked })} /></div>
               ))}
             </div>

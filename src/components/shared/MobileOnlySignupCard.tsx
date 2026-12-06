@@ -19,9 +19,6 @@ import { Brand } from '@/lib/items/brand'
 const FALLBACK_ONBOARDING_URL = 'https://101drivers.com/driver-onboarding'
 
 // The app-download link stays available as a secondary path (page kept).
-const DOWNLOAD_URL =
-  import.meta.env.VITE_PUBLIC_APP_DOWNLOAD_URL || 'https://101drivers.com/download'
-
 export function MobileOnlySignupCard() {
   // The URL the desktop visitor is on right now — scanning resumes the same
   // onboarding page (with its search state) on the phone.
@@ -66,16 +63,9 @@ export function MobileOnlySignupCard() {
           </p>
         </div>
 
-        <p className="text-[11px] text-muted-foreground">
-          Prefer the app first?{' '}
-          <a
-            href={DOWNLOAD_URL}
-            className="font-medium text-primary underline underline-offset-2"
-          >
-            Get the mobile app
-          </a>{' '}
-          — the onboarding link works there too.
-        </p>
+        {/* "Get the mobile app" line removed (AB5 list, item 35): the app
+            is not in the stores yet, so the onboarding page no longer
+            advertises it. */}
 
         <p className="text-[11px] text-muted-foreground flex items-center justify-center gap-1.5">
           <RefreshCw className="h-3 w-3" />

@@ -38,7 +38,7 @@ import { SEOHead } from '../shared/SEOHead'
 export const customerFaqs = [
   {
     question: 'How do I request a vehicle delivery?',
-    answer: 'Enter your pickup and drop-off addresses on our homepage, get an instant quote, then proceed to book. You can track your delivery in real-time once a driver is assigned.',
+    answer: 'Enter your pickup and drop-off addresses at 101drivers.com, get an instant quote, then proceed to book. After an independent driver books the request, you receive a tracking link by email (SMS optional).',
   },
   {
     question: 'What areas do you serve?',
@@ -50,11 +50,11 @@ export const customerFaqs = [
   },
   {
     question: 'Can I schedule a delivery for a specific time?',
-    answer: 'Yes! When creating a delivery, you can choose your preferred pickup or drop-off time window. We\'ll show you available slots based on our scheduling policies.',
+    answer: 'Yes! When creating a delivery, you can choose your preferred pickup or drop-off time window. You\'ll see available time windows when you post the request.',
   },
   {
     question: 'What happens after I book a delivery?',
-    answer: 'Once submitted, your delivery is immediately visible to our driver marketplace. An available driver will accept the gig, and you\'ll receive a tracking link to monitor the delivery in real-time.',
+    answer: 'Once submitted, your request is posted to the marketplace. An independent driver chooses to book the job, and you\'ll receive a tracking link to follow it in real time.',
   },
   {
     question: 'How do I cancel a delivery?',
@@ -72,8 +72,8 @@ export const customerFaqs = [
 
 export const driverFaqs = [
   {
-    question: 'How do I become a 101 Drivers driver?',
-    answer: 'Sign up on our driver registration page. You\'ll need to verify your email, provide your details, and get approved by our team before you can start accepting deliveries.',
+    question: 'How do I join as an independent driver?',
+    answer: 'Sign up on the driver registration page, complete vetting, and then you can browse requests and book the ones you want.',
   },
   {
     question: 'How do I find and accept deliveries?',
@@ -89,7 +89,7 @@ export const driverFaqs = [
   },
   {
     question: 'Do I need to use my own car?',
-    answer: 'No. You don\'t need your own car for this job. You\'re only driving the customer\'s vehicle from pickup to drop-off, so you have zero car expenses — making your net earnings much higher than rideshare or delivery gigs.',
+    answer: 'No. You don\'t need your own car for this job. You\'re only driving the customer\'s vehicle from pickup to drop-off, so you have no car expenses.',
   },
   {
     question: 'Am I insured while delivering?',
@@ -129,7 +129,7 @@ export const driverFaqs = [
   },
   {
     question: 'Can I cancel a delivery I already accepted?',
-    answer: 'Drivers cannot cancel deliveries directly. If there\'s a problem, please report it through the app so our team can assist or reassign the delivery.',
+    answer: 'If you need to step away from a job you booked, report it in the app so the request can go back on the marketplace for another independent driver to book.',
   },
 ]
 
@@ -184,8 +184,8 @@ export default function HelpPage({ type }: { type?: 'customer' | 'driver' }) {
         }
         description={
           isDriver
-            ? 'Find answers to driver questions about earnings, weekly payouts, trip workflows, checklists, and vehicle transport requirements with 101 Drivers.'
-            : 'Frequently asked questions about booking flat-rate car pickup & delivery, live GPS tracking, pricing, and insurance coverage with 101 Drivers.'
+            ? 'Answers for independent drivers about browsing requests, booking jobs, weekly payouts, checklists, and vehicle requirements on 101 Drivers.'
+            : 'Answers about posting a vehicle pickup request, tracking its status, pricing, and insurance on 101 Drivers.'
         }
         canonicalUrl={
           isDriver

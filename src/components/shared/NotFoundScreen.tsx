@@ -18,9 +18,15 @@ import { SiteFooter } from "./SiteFooter";
 export function NotFoundScreen() {
   return (
     <div className="flex min-h-screen flex-col bg-background-light dark:bg-background-dark font-sans antialiased text-slate-900 dark:text-white">
+      {/* AB5 list item 32: not-found screens must never be indexable —
+          noindex + NO self-referencing canonical on a URL that doesn't
+          exist. (A real HTTP 404 status is a hosting-level setting; this
+          SPA can only control the meta tags.) */}
       <SEOHead
         title="Page not found | 101 Drivers"
         description="The page you are looking for doesn't exist or may have been moved."
+        noindex
+        noCanonical
       />
 
       {/* Minimal top bar — logo only, matching the public header height */}
