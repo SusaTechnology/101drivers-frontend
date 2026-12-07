@@ -1299,19 +1299,21 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                           : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/30"
                       )}
                     >
-<div className="flex items-start space-x-3">
+<div className="flex items-start gap-3">
   <input
     type="checkbox"
     id="acceptTerms"
     {...registerSignup("acceptTerms")}
-    className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-primary focus:ring-primary focus:ring-offset-0"
+    className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-primary focus:ring-primary focus:ring-offset-0"
     disabled={isPending}
   />
 
-  <Label
+  {/* Native label (not the flex-based Label component) so the legal links
+      flow as inline text and wrap naturally on mobile while staying clickable */}
+  <label
     htmlFor="acceptTerms"
     className={cn(
-      "text-xs leading-relaxed cursor-pointer flex-1 flex-wrap",
+      "block text-xs leading-relaxed cursor-pointer flex-1",
       signupErrors.acceptTerms
         ? "text-red-700 dark:text-red-300 font-bold"
         : acceptTerms
@@ -1321,13 +1323,21 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
   >
     I agree to receive email notifications and accept the{" "}
     <Link
+      to="/agreement"
+      className="font-extrabold hover:text-primary underline"
+      target="_blank"
+    >
+      Customer Agreement
+    </Link>
+    ,{" "}
+    <Link
       to="/terms"
       className="font-extrabold hover:text-primary underline"
       target="_blank"
     >
       Terms of Service
-    </Link>{" "}
-    and{" "}
+    </Link>
+    , and{" "}
     <Link
       to="/privacy"
       className="font-extrabold hover:text-primary underline"
@@ -1336,7 +1346,7 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
       Privacy Policy
     </Link>
     .
-  </Label>
+  </label>
 </div>
                       {signupErrors.acceptTerms && (
                         <p className="text-sm text-red-500 font-medium">
@@ -1345,13 +1355,12 @@ export function DealerSignupForm({ isLoaded: isLoadedProp, embedded = false }: D
                       )}
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-900/30 flex gap-3">
-                      <Info className="w-5 h-5 text-amber-500 shrink-0" />
-                      <p className="text-[11px] text-amber-900 dark:text-amber-200 leading-normal font-medium">
-                        Accounts require Admin approval before accessing
-                        account features. You'll receive updates by{" "}
-                        <span className="font-black">email-first</span> (SMS
-                        optional if enabled by Admin policy).
+                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700 flex gap-3">
+                      <Info className="w-5 h-5 text-slate-400 shrink-0" />
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-normal font-medium">
+                        After you verify your email, your account will be
+                        reviewed before it is activated. We will reach out by
+                        email, text, or phone.
                       </p>
                     </div>
 
