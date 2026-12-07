@@ -1,34 +1,61 @@
+// src/components/pages/admin-service-area.tsx
+//
+// Admin — Service Area (the "green pickup area").
+//
+// Ops manages exactly ONE polygon here: the LA metro service zone. The
+// ring lives in the DATABASE (ServiceAreaPolygon, ordered [lat, lng]
+// pairs) so saving a new shape never needs a deploy. The page supports:
+//   • draggable polygon vertices (native Google Maps editing handles)
+//   • a flip-count PREVIEW before saving ("how many drivers would flip?")
+//   • save (PUT) → the backend validates the shape (self-intersections
+//     rejected), saves, re-runs point-in-polygon for ALL drivers, flips
+//     their derived badges, and audits every change
+//
+// EDITING CONTRACT (react-google-maps internals — do not "simplify"):
+//   • <Polygon> fires onLoad ONCE at mount (it mounts in view mode), so
+//     the ref is stored unconditionally and path listeners are
+//     (re-)attached in an effect keyed to path identity — every path-prop
+//     change swaps the MVCArray underneath us.
+//   • While editing, the `path` PROP stays FROZEN at the shape captured
+//     in startEdit. Feeding dragged coords back through the prop would
+//     make the library call setPath() mid-drag (listeners die, shape
+//     snaps). Google owns the geometry during the session; the live ring
+//     is read straight off polygonRef at preview/save time.
+//
+// The badge is DERIVED and INFORMATIONAL: green = ZIP inside the polygon
+// = eligible for first-level review / call follow-up. It never activates,
+// never deactivates, never rejects anyone — Driver.status stays 100%
+// manual, and the California-only signup gate is unchanged.
+
 // @ts-nocheck
-import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from '@tanstack/react-router';
-import { cn } from '@/lib/utils';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { GoogleMap, Polygon, useJsApiLoader } from '@react-google-maps/api';
 import { toast } from 'sonner';
-import { useJsApiLoader } from '@react-google-maps/api';
-import { GoogleMap, Marker, Circle, Polygon } from '@react-google-maps/api';
-import { GOOGLE_MAPS_LIBRARIES, GOOGLE_MAPS_SCRIPT_ID } from '@/lib/google-maps-config';
 import {
-  MapPin,
-  ArrowLeft,
-  Trash2,
-  Edit3,
-  Power,
-  PowerOff,
-  Info,
+  MapPinned,
   Loader2,
-  CheckCircle,
-  AlertTriangle,
-  LocateFixed,
+  Edit3,
   Save,
+  X,
+  CheckCircle,
+  AlertCircle,
+  XCircle,
+  Users,
+  Info,
 } from 'lucide-react';
+import { AppSidebar } from '@/components/shared/layout/app-sidebar';
+import { AdminBackButton } from '@/components/shared/layout/AdminBackButton';
+import { navItems } from '@/lib/items/navItems';
+
 import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogContent,
@@ -37,648 +64,489 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  useAdminServiceDistricts,
-  useCreateServiceDistrict,
-  useUpdateServiceDistrict,
-  useDeleteServiceDistrict,
-  geoJsonToPaths,
-  type ServiceDistrict,
-} from '@/hooks/useAdminServiceDistricts';
+import { GOOGLE_MAPS_LIBRARIES, GOOGLE_MAPS_SCRIPT_ID } from '@/lib/google-maps-config';
+import { useDataQuery, useDataMutation } from '@/lib/tanstack/dataQuery';
+import { useQueryClient } from '@tanstack/react-query';
 
-const MILES_TO_METERS = 1609.344;
-const CIRCLE_SEGMENTS = 24;
-const CA_DEFAULT_CENTER = { lat: 33.94, lng: -118.4 };
+const BASE_URL = `${import.meta.env.VITE_API_URL}/api/admin/service-area`;
 
-/** Convert a center + radius (miles) into a GeoJSON polygon (24-segment circle). */
-function circleToGeoJson(
-  center: { lat: number; lng: number },
-  radiusMiles: number,
-  name: string,
-): any {
-  const radiusMeters = radiusMiles * MILES_TO_METERS;
-  const coords: [number, number][] = [];
-  for (let i = 0; i < CIRCLE_SEGMENTS; i++) {
-    const heading = (i * 360) / CIRCLE_SEGMENTS;
-    const p = window.google.maps.geometry.spherical.computeOffset(
-      new window.google.maps.LatLng(center.lat, center.lng),
-      radiusMeters,
-      heading,
-    );
-    coords.push([p.lng(), p.lat()]);
-  }
-  coords.push(coords[0]); // close the ring
-  return {
-    type: 'Feature',
-    geometry: { type: 'Polygon', coordinates: [coords] },
-    properties: { type: 'pickup_zone', shape: 'circle', radiusMiles, label: name },
-  };
+const CONTAINER_STYLE: React.CSSProperties = {
+  width: '100%',
+  height: '100%',
+  minHeight: '520px',
+};
+
+// Center over the LA metro zone.
+const DEFAULT_CENTER = { lat: 33.9, lng: -118.2 };
+const DEFAULT_ZOOM = 7;
+
+// ── API contract (backend/src/geo/service-area.controller.ts) ──
+interface PolygonDto {
+  name: string;
+  coords: [number, number][]; // [lat, lng] pairs, ordered ring, auto-closed
+  updatedAt?: string;
 }
 
-/** Recover center + approximate radius from a stored (circle) GeoJSON polygon. */
-function polygonToCenterRadius(geoJson: any): {
-  center: { lat: number; lng: number } | null;
-  radiusMiles: number;
-} {
-  try {
-    const ring: [number, number][] = geoJson?.geometry?.coordinates?.[0] || [];
-    const pts = ring.length > 1 ? ring.slice(0, -1) : ring; // drop closing point
-    if (pts.length === 0) return { center: null, radiusMiles: 10 };
-    const lat = pts.reduce((s, c) => s + c[1], 0) / pts.length;
-    const lng = pts.reduce((s, c) => s + c[0], 0) / pts.length;
-    const spherical = window.google.maps.geometry.spherical;
-    const total = pts.reduce(
-      (s, c) =>
-        s +
-        spherical.computeDistanceBetween(
-          new window.google.maps.LatLng(lat, lng),
-          new window.google.maps.LatLng(c[1], c[0]),
-        ),
-      0,
-    );
-    const radiusMeters = total / pts.length;
-    return {
-      center: { lat, lng },
-      radiusMiles: Math.min(60, Math.max(1, Math.round((radiusMeters / MILES_TO_METERS) * 10) / 10)),
-    };
-  } catch {
-    return { center: null, radiusMiles: 10 };
-  }
+interface StatsDto {
+  totalDrivers: number;
+  inArea: number;
+  outOfArea: number;
+  unresolved: number;
+  flagged: number;
 }
 
-/** Auto-suggest a short uppercase code from the area name. */
-function suggestCode(name: string): string {
-  const letters = name.replace(/[^a-zA-Z]/g, '').toUpperCase();
-  return letters.slice(0, 5) || '';
+interface SummaryDto {
+  totalDrivers: number;
+  inArea: number;
+  outOfArea: number;
+  unresolved: number;
+  flippedToIn: number;
+  flippedToOut: number;
+  flippedZipsIn: string[];
+  flippedZipsOut: string[];
 }
 
-function zoomForRadius(radiusMiles: number): number {
-  if (radiusMiles <= 3) return 13;
-  if (radiusMiles <= 6) return 12;
-  if (radiusMiles <= 12) return 11;
-  if (radiusMiles <= 25) return 10;
-  return 9;
+/** DB ring → Google Maps path. */
+function coordsToPaths(coords: [number, number][] | undefined | null) {
+  if (!Array.isArray(coords)) return [];
+  return coords
+    .filter((v) => Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && Number.isFinite(v[1]))
+    .map(([lat, lng]) => ({ lat, lng }));
+}
+
+/** Google Maps path (MVCArray or array) → DB ring (first vertex NOT repeated). */
+function pathsToCoords(paths) {
+  const arr = 'getArray' in paths ? paths.getArray() : paths;
+  return arr.map((p) => [
+    typeof p.lat === 'function' ? p.lat() : p.lat,
+    typeof p.lng === 'function' ? p.lng() : p.lng,
+  ]);
 }
 
 export default function AdminServiceAreaPage() {
-  const navigate = useNavigate();
-  const [mounted, setMounted] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [districtToDelete, setDistrictToDelete] = useState<ServiceDistrict | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const queryClient = useQueryClient();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Data hooks — same persistence endpoints as the district editor
-  const { districts, isLoading, refetch } = useAdminServiceDistricts();
-  const createDistrict = useCreateServiceDistrict({
-    onSuccess: () => {
-      toast.success('Service area created', { description: 'The area has been saved.' });
-      resetEditor();
-      refetch();
-    },
-    onError: (error: Error) => {
-      toast.error('Failed to create service area', { description: error.message });
-    },
-  });
-  const updateDistrict = useUpdateServiceDistrict({
-    onSuccess: () => {
-      toast.success('Service area updated', { description: 'Changes have been saved.' });
-      resetEditor();
-      refetch();
-    },
-    onError: (error: Error) => {
-      toast.error('Failed to update service area', { description: error.message });
-    },
-  });
-  const deleteDistrict = useDeleteServiceDistrict({
-    onSuccess: () => {
-      toast.success('Service area deleted');
-      setDeleteDialogOpen(false);
-      setDistrictToDelete(null);
-      refetch();
-    },
-    onError: (error: Error) => {
-      toast.error('Failed to delete service area', { description: error.message });
-    },
-  });
-
-  // Google Maps
-  const { isLoaded } = useJsApiLoader({
+  // ── Google Maps ──
+  const { isLoaded, loadError } = useJsApiLoader({
     id: GOOGLE_MAPS_SCRIPT_ID,
     googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
     libraries: GOOGLE_MAPS_LIBRARIES,
   });
 
-  // Editor state
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [center, setCenter] = useState<{ lat: number; lng: number } | null>(null);
-  const [radiusMiles, setRadiusMiles] = useState(10);
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [active, setActive] = useState(true);
-  const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number }>(CA_DEFAULT_CENTER);
-  const [zoom, setZoom] = useState(10);
+  // ── Data ──
+  const zoneQuery = useDataQuery<{ polygon: PolygonDto; stats: StatsDto }>({
+    apiEndPoint: BASE_URL,
+    noFilter: true,
+    staleTime: 30 * 1000,
+  });
+  const polygon = zoneQuery.data?.polygon ?? null;
+  const stats = zoneQuery.data?.stats;
 
-  const resetEditor = useCallback(() => {
-    setEditingId(null);
-    setCenter(null);
-    setRadiusMiles(10);
-    setName('');
-    setCode('');
-    setActive(true);
-    setZoom(10);
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: ['data', BASE_URL] });
+    // Badge columns live on the admin users rows too — refresh those.
+    queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+    queryClient.invalidateQueries({ queryKey: ['admin-users-v2'] });
+    queryClient.invalidateQueries({ queryKey: ['admin-user-detail'] });
+  };
+
+  const previewMutation = useDataMutation<{ summary: SummaryDto }, { coords: [number, number][] }>({
+    apiEndPoint: `${BASE_URL}/preview`,
+    method: 'POST',
+    getBody: (variables) => JSON.stringify(variables),
+  });
+
+  const saveMutation = useDataMutation<{ polygon: PolygonDto; summary: SummaryDto }, { name?: string; coords: [number, number][] }>({
+    apiEndPoint: BASE_URL,
+    method: 'PUT',
+    getBody: (variables) => JSON.stringify(variables),
+    onSuccess: (data) => {
+      const s = data?.summary;
+      toast.success('Service area saved', {
+        description: `${s?.inArea ?? 0} driver(s) in pickup area, ${s?.outOfArea ?? 0} gray, ${s?.unresolved ?? 0} flagged after this save (${s?.flippedToIn ?? 0} newly green, ${s?.flippedToOut ?? 0} newly gray vs the previous zone). Every flip is audited.`,
+      });
+      setShowConfirm(false);
+      setEditMode(false);
+      invalidateAll();
+      zoneQuery.refetch();
+    },
+    onError: (error: Error) => {
+      toast.error('Failed to save service area', { description: error.message });
+    },
+  });
+
+  // ── Editing state ──
+  const [editMode, setEditMode] = useState(false);
+  // The path the Polygon PROP shows during an edit session — captured ONCE
+  // in startEdit and never updated while dragging. Google's own handles own
+  // the real geometry; editedCoords is only bookkeeping (vertex counter).
+  const [editStartPaths, setEditStartPaths] = useState<{ lat: number; lng: number }[]>([]);
+  const [editedCoords, setEditedCoords] = useState<[number, number][]>([]);
+  const [vertexCount, setVertexCount] = useState(0);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const polygonRef = useRef(null);
+  const editModeRef = useRef(false);
+  useEffect(() => {
+    editModeRef.current = editMode;
+  }, [editMode]);
+
+  // Saved shape as the view-mode path prop. Memoized so an unrelated
+  // re-render never triggers the library's setPath() path-updater.
+  const savedPaths = React.useMemo(() => coordsToPaths(polygon?.coords ?? []), [polygon]);
+
+  const syncFromPolygon = useCallback(() => {
+    if (!editModeRef.current) return; // listeners live in view mode too
+    if (!polygonRef.current) return;
+    const ring = pathsToCoords(polygonRef.current.getPath());
+    setEditedCoords(ring);
+    setVertexCount(ring.length);
   }, []);
 
-  const handleMapClick = useCallback(
-    (e: google.maps.MapMouseEvent) => {
-      if (!e.latLng) return;
-      const lat = e.latLng.lat();
-      const lng = e.latLng.lng();
-      setCenter({ lat, lng });
-      setMapCenter({ lat, lng });
+  // Store the polygon instance. The library fires onLoad ONCE (mount,
+  // view mode) — path listeners are attached by the effect below, which
+  // also survives every setPath() MVCArray swap.
+  const handlePolygonLoad = useCallback(
+    (poly) => {
+      polygonRef.current = poly;
     },
     [],
   );
+  useEffect(() => {
+    const poly = polygonRef.current;
+    if (!isLoaded || !poly) return;
+    const path = poly.getPath();
+    const update = () => syncFromPolygon();
+    google.maps.event.clearListeners(path, 'insert_at');
+    google.maps.event.clearListeners(path, 'remove_at');
+    google.maps.event.clearListeners(path, 'set_at');
+    path.addListener('insert_at', update);
+    path.addListener('remove_at', update);
+    path.addListener('set_at', update);
+    syncFromPolygon();
+  }, [isLoaded, editMode, savedPaths, editStartPaths, syncFromPolygon]);
 
-  const startEdit = useCallback((district: ServiceDistrict) => {
-    const { center: c, radiusMiles: r } = polygonToCenterRadius(district.geoJson);
-    setEditingId(district.id);
-    setName(district.name || '');
-    setCode(district.code || '');
-    setActive(district.active);
-    setRadiusMiles(r);
-    setCenter(c);
-    if (c) {
-      setMapCenter(c);
-      setZoom(zoomForRadius(r));
+  // Live ring straight off the map object — the authoritative shape for
+  // preview/save (never trusts captured state, however it drifted).
+  const currentRing = useCallback((): [number, number][] => {
+    if (polygonRef.current) {
+      return pathsToCoords(polygonRef.current.getPath());
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    return editedCoords;
+  }, [editedCoords]);
 
-  const handleSave = useCallback(() => {
-    if (!name.trim()) {
-      toast.error('Name is required');
-      return;
-    }
-    if (!code.trim()) {
-      toast.error('Code is required', { description: 'Use a short uppercase code like LAX01.' });
-      return;
-    }
-    if (!center) {
-      toast.error('Set the center on the map', { description: 'Click the map to place the area center.' });
-      return;
-    }
-    const geoJson = circleToGeoJson(center, radiusMiles, name.trim());
-    if (editingId) {
-      updateDistrict.mutate({
-        id: editingId,
-        data: { name: name.trim(), active, geoJson },
-        pathParams: { id: editingId },
-      });
-    } else {
-      createDistrict.mutate({ code: code.trim().toUpperCase(), name: name.trim(), active, geoJson });
-    }
-  }, [name, code, center, radiusMiles, active, editingId, createDistrict, updateDistrict]);
-
-  const handleNameChange = (value: string) => {
-    setName(value);
-    // Only auto-suggest the code while creating and the code is untouched
-    if (!editingId && !code) {
-      setCode(suggestCode(value));
-    }
+  const startEdit = () => {
+    const startPaths = coordsToPaths(polygon?.coords ?? []);
+    setEditStartPaths(startPaths);
+    setEditedCoords((polygon?.coords ?? []).map(([lat, lng]) => [lat, lng]));
+    setVertexCount((polygon?.coords ?? []).length);
+    setEditMode(true);
   };
 
-  const handleToggleActive = useCallback(
-    (district: ServiceDistrict) => {
-      updateDistrict.mutate({
-        id: district.id,
-        data: { active: !district.active },
-        pathParams: { id: district.id },
-      });
-    },
-    [updateDistrict],
-  );
+  const cancelEdit = () => {
+    // Path prop flips back to savedPaths → the library setPath() restores
+    // the saved shape. polygonRef must SURVIVE: onLoad never re-fires.
+    setEditMode(false);
+    setEditStartPaths([]);
+    setEditedCoords([]);
+    setVertexCount(0);
+  };
 
-  const handleDeleteClick = useCallback((district: ServiceDistrict) => {
-    setDistrictToDelete(district);
-    setDeleteDialogOpen(true);
-  }, []);
+  // ── Preview → confirm → save ──
+  const handlePreview = () => {
+    const ring = currentRing();
+    if (ring.length < 3) {
+      toast.error('A polygon needs at least 3 vertices');
+      return;
+    }
+    previewMutation.mutate(
+      { coords: ring },
+      {
+        onSuccess: (data) => {
+          setShowConfirm(true);
+        },
+        onError: (error: Error) => {
+          // The backend validates the shape (self-intersections, bad
+          // vertices) and returns a 400 with the reason.
+          toast.error('Invalid polygon', { description: error.message });
+        },
+      },
+    );
+  };
 
-  const confirmDelete = useCallback(() => {
-    if (!districtToDelete) return;
-    deleteDistrict.mutate({ id: districtToDelete.id, pathParams: { id: districtToDelete.id } });
-  }, [districtToDelete, deleteDistrict]);
+  const confirmSave = () => {
+    // Read the ring AGAIN at save time — same session, dialog was modal,
+    // but this guarantees save applies exactly what is on the map.
+    saveMutation.mutate({ coords: currentRing() });
+  };
 
-  const filteredDistricts = districts.filter(
-    (d) =>
-      d.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      d.code?.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
+  // ── Render helpers ──
+  // The path prop the map shows: FROZEN at edit start while editing
+  // (Google owns the geometry until save/cancel), server shape otherwise.
+  const propPaths = editMode ? editStartPaths : savedPaths;
+  const center =
+    propPaths.length > 0
+      ? propPaths.reduce(
+          (acc, p) => ({ lat: acc.lat + p.lat / propPaths.length, lng: acc.lng + p.lng / propPaths.length }),
+          { lat: 0, lng: 0 },
+        )
+      : DEFAULT_CENTER;
 
-  const activeCount = districts.filter((d) => d.active).length;
-  const isSaving = createDistrict.isPending || updateDistrict.isPending;
+  const summary = previewMutation.data?.summary;
 
   return (
-    <div className="min-h-screen bg-background-light dark:bg-background-dark font-sans antialiased text-slate-900 dark:text-white">
-      {/* Header */}
-      <header className="sticky top-0 z-50 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-14 lg:h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="rounded-xl"
-              onClick={() => navigate({ to: '/admin-config' })}
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <div>
-              <h1 className="text-lg font-black flex items-center gap-2">
-                <LocateFixed className="h-5 w-5 text-primary" />
-                Service Areas
-              </h1>
-            </div>
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      {/* Persistent ERP app sidebar — the same shell every other admin
+          page gets (lg+ only; below lg nothing renders and this page has
+          no drawer to preserve). Self-pushing: it publishes its width as
+          --app-sidebar-push and styles.css slides the page right. */}
+      <AppSidebar items={navItems} />
+
+      {/* Top bar */}
+      <header className="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-4">
+          <div className="flex-1">
+            <h1 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <MapPinned className="w-5 h-5 text-emerald-500" />
+              Service Area
+              {polygon?.name && (
+                <Badge variant="outline" className="text-[10px] font-bold">
+                  {polygon.name}
+                </Badge>
+              )}
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              The green pickup area — a driver&apos;s ZIP inside this polygon is eligible for first-level review. Badges are informational; status stays manual.
+            </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Badge variant="outline" className="hidden sm:flex">
-              <CheckCircle className="w-3 h-3 text-emerald-500 mr-1" />
-              {activeCount} active
-            </Badge>
-            <Badge variant="outline" className="hidden sm:flex text-slate-400">
-              {districts.length} total
-            </Badge>
-          </div>
+          {/* The SAME back button every admin page has (right hemisphere) —
+              replaces the old hardcoded "Back" to /admin-config. */}
+          <AdminBackButton />
         </div>
       </header>
 
-      {/* Main Content */}
-      <div className="max-w-[1440px] mx-auto px-6 lg:px-8 py-6 lg:py-8">
-        {/* Info banner */}
-        <div className="flex items-start gap-3 p-4 bg-blue-50 dark:bg-blue-900/10 rounded-2xl border border-blue-100 dark:border-blue-900/30 mb-6">
-          <Info className="h-4 w-4 text-blue-500 shrink-0 mt-0.5" />
-          <div className="text-xs text-blue-800 dark:text-blue-200 leading-relaxed">
-            <strong>Quick zones:</strong> Click the map to set the center of a service area, set its
-            radius, then save. Use this for simple circular coverage — for hand-drawn polygon
-            zones use the Service Districts editor. Areas saved here appear in the same list and
-            feed checks as districts.
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-          {/* MAP */}
-          <Card className="border-slate-200 dark:border-slate-800 overflow-hidden">
-            <CardContent className="p-0">
-              <div className="h-[340px] sm:h-[420px] lg:h-[520px]">
-                {!isLoaded ? (
-                  <div className="h-full flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-                    <div className="text-center">
-                      <Loader2 className="h-8 w-8 text-primary animate-spin mx-auto" />
-                      <p className="text-sm text-slate-500 mt-3">Loading Google Maps...</p>
-                    </div>
-                  </div>
-                ) : (
-                  <GoogleMap
-                    mapContainerStyle={{ width: '100%', height: '100%' }}
-                    center={mapCenter}
-                    zoom={zoom}
-                    onClick={handleMapClick}
-                    options={{ streetViewControl: false, mapTypeControl: false, fullscreenControl: false }}
-                  >
-                    {/* Existing areas */}
-                    {districts
-                      .filter((d) => d.id !== editingId)
-                      .map((d) => {
-                        const paths = geoJsonToPaths(d.geoJson);
-                        if (paths.length === 0) return null;
-                        return (
-                          <Polygon
-                            key={d.id}
-                            paths={paths}
-                            options={{
-                              fillColor: d.active ? '#10b981' : '#94a3b8',
-                              fillOpacity: 0.15,
-                              strokeColor: d.active ? '#10b981' : '#94a3b8',
-                              strokeWeight: 2,
-                              clickable: false,
-                            }}
-                          />
-                        );
-                      })}
-
-                    {/* Draft circle */}
-                    {center && (
-                      <>
-                        <Marker position={center} />
-                        <Circle
-                          center={center}
-                          radius={radiusMiles * MILES_TO_METERS}
-                          options={{
-                            fillColor: editingId ? '#f59e0b' : '#3b82f6',
-                            fillOpacity: 0.15,
-                            strokeColor: editingId ? '#f59e0b' : '#3b82f6',
-                            strokeWeight: 2,
-                            clickable: false,
-                          }}
-                        />
-                      </>
-                    )}
-                  </GoogleMap>
-                )}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Stats */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <Card className="rounded-2xl border-emerald-100 dark:border-emerald-900/40 bg-white dark:bg-slate-900">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
+                <CheckCircle className="w-5 h-5 text-emerald-600" />
+              </div>
+              <div>
+                <div className="text-xl font-black text-slate-900 dark:text-white">{stats?.inArea ?? '—'}</div>
+                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">In pickup area</div>
               </div>
             </CardContent>
           </Card>
+          <Card className="rounded-2xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                <XCircle className="w-5 h-5 text-slate-400" />
+              </div>
+              <div>
+                <div className="text-xl font-black text-slate-900 dark:text-white">{stats?.outOfArea ?? '—'}</div>
+                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Out of area</div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="rounded-2xl border-amber-100 dark:border-amber-900/40 bg-white dark:bg-slate-900">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center">
+                <AlertCircle className="w-5 h-5 text-amber-500" />
+              </div>
+              <div>
+                <div className="text-xl font-black text-slate-900 dark:text-white">{stats?.flagged ?? '—'}</div>
+                {/* Same definition as the amber badge on the Users page
+                    (flagged OR never resolved) — the two numbers always match. */}
+                <div
+                  className="text-[11px] font-bold text-slate-500 uppercase tracking-wider"
+                  title="Matches the amber 'Review needed' badges on the Users page — no usable ZIP, or it could not be resolved."
+                >
+                  Review needed
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="rounded-2xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                <Users className="w-5 h-5 text-slate-400" />
+              </div>
+              <div>
+                <div className="text-xl font-black text-slate-900 dark:text-white">{stats?.totalDrivers ?? '—'}</div>
+                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total drivers</div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
 
-          {/* EDITOR */}
-          <Card className="border-slate-200 dark:border-slate-800">
-            <CardContent className="p-6 space-y-5">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-black text-slate-900 dark:text-white">
-                  {editingId ? 'Edit Service Area' : 'New Service Area'}
-                </h2>
-                {editingId && (
-                  <Button variant="outline" size="sm" className="rounded-xl text-xs font-bold" onClick={resetEditor}>
-                    Cancel editing
+        {/* Map card */}
+        <Card className="rounded-3xl border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden bg-white dark:bg-slate-900">
+          <CardHeader className="border-b border-slate-100 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-lg font-black">Polygon editor</CardTitle>
+                <CardDescription className="text-sm mt-1">
+                  {editMode
+                    ? 'Drag the vertices (or an edge) to reshape the zone. Saving re-checks every driver automatically.'
+                    : 'Toggle Edit to reshape the zone by dragging its vertices.'}
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-2">
+                {!editMode ? (
+                  <Button className="rounded-2xl lime-btn font-extrabold" onClick={startEdit} disabled={!polygon || zoneQuery.isLoading}>
+                    <Edit3 className="w-4 h-4 mr-1" /> Edit zone
                   </Button>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="area-name" className="text-xs font-extrabold text-slate-500 uppercase tracking-widest">
-                  Area name
-                </Label>
-                <Input
-                  id="area-name"
-                  value={name}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  placeholder="e.g. Los Angeles Metro"
-                  className="h-11 rounded-xl"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="area-code" className="text-xs font-extrabold text-slate-500 uppercase tracking-widest">
-                    Code
-                  </Label>
-                  <Input
-                    id="area-code"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.toUpperCase())}
-                    placeholder="LAX01"
-                    className="h-11 rounded-xl font-mono"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-extrabold text-slate-500 uppercase tracking-widest">
-                    Active
-                  </Label>
-                  <div className="h-11 flex items-center">
-                    <Switch checked={active} onCheckedChange={setActive} id="area-active" />
-                    <span className="ml-3 text-sm font-bold text-slate-600 dark:text-slate-300">
-                      {active ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="area-radius" className="text-xs font-extrabold text-slate-500 uppercase tracking-widest">
-                    Radius
-                  </Label>
-                  <span className="text-sm font-black text-primary">{radiusMiles} miles</span>
-                </div>
-                <input
-                  id="area-radius"
-                  type="range"
-                  min={1}
-                  max={60}
-                  step={1}
-                  value={radiusMiles}
-                  onChange={(e) => {
-                    const r = Number(e.target.value);
-                    setRadiusMiles(r);
-                    setZoom(zoomForRadius(r));
-                  }}
-                  className="w-full accent-[#D6FF3E]"
-                />
-                <p className="text-[11px] text-slate-400">
-                  {center
-                    ? `Center: ${center.lat.toFixed(5)}, ${center.lng.toFixed(5)}`
-                    : 'Click the map to set the center of the area.'}
-                </p>
-              </div>
-
-              <Button
-                onClick={handleSave}
-                disabled={isSaving || !name.trim() || !code.trim() || !center}
-                className="w-full h-12 rounded-2xl font-black bg-primary hover:bg-primary/90 text-slate-950 disabled:opacity-50"
-              >
-                {isSaving ? (
-                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
                 ) : (
-                  <Save className="w-4 h-4 mr-2" />
+                  <>
+                    <Button variant="outline" className="rounded-2xl font-extrabold" onClick={cancelEdit} disabled={saveMutation.isPending}>
+                      <X className="w-4 h-4 mr-1" /> Cancel
+                    </Button>
+                    <Button className="rounded-2xl lime-btn font-extrabold" onClick={handlePreview} disabled={previewMutation.isPending || saveMutation.isPending}>
+                      {previewMutation.isPending ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Save className="w-4 h-4 mr-1" />}
+                      Preview &amp; save
+                    </Button>
+                  </>
                 )}
-                {editingId ? 'Update Service Area' : 'Save Service Area'}
-              </Button>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Saving writes the area as a circular zone to the same service area list used by the
-                district editor, driver preferences and pickup checks — changes apply everywhere.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* LIST */}
-        <div className="flex items-center justify-between gap-4 mb-3">
-          <h2 className="text-sm font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            All Service Areas ({districts.length})
-          </h2>
-          <Input
-            type="text"
-            placeholder="Search by name or code..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="max-w-xs h-9 rounded-xl"
-          />
-        </div>
-
-        {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="h-6 w-6 text-primary animate-spin" />
-          </div>
-        ) : filteredDistricts.length === 0 ? (
-          <Card className="border-slate-200 dark:border-slate-800">
-            <CardContent className="p-10 text-center">
-              <MapPin className="h-10 w-10 text-slate-300 dark:text-slate-600 mx-auto" />
-              <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-3">
-                {searchQuery ? 'No areas match your search.' : 'No service areas yet.'}
-              </p>
-              {!searchQuery && (
-                <p className="text-xs text-slate-400 mt-1">
-                  Click the map above to set a center and save your first area.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-3">
-            {filteredDistricts.map((district) => (
-              <Card
-                key={district.id}
-                className={cn(
-                  'border transition',
-                  district.active
-                    ? 'border-emerald-200 dark:border-emerald-900/40'
-                    : 'border-slate-200 dark:border-slate-800 opacity-60',
-                )}
-              >
-                <CardContent className="p-4 sm:p-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div
-                        className={cn(
-                          'w-10 h-10 rounded-xl flex items-center justify-center shrink-0',
-                          district.active
-                            ? 'bg-emerald-50 dark:bg-emerald-900/15'
-                            : 'bg-slate-100 dark:bg-slate-800',
-                        )}
-                      >
-                        <MapPin
-                          className={cn(
-                            'h-5 w-5',
-                            district.active ? 'text-emerald-500' : 'text-slate-400',
-                          )}
-                        />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                            {district.name}
-                          </h3>
-                          <Badge
-                            variant="outline"
-                            className="text-[9px] font-mono font-bold uppercase"
-                          >
-                            {district.code}
-                          </Badge>
-                          <Badge
-                            className={cn(
-                              'text-[9px] font-black',
-                              district.active
-                                ? 'bg-emerald-50 dark:bg-emerald-900/15 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700',
-                            )}
-                          >
-                            {district.active ? 'Active' : 'Inactive'}
-                          </Badge>
-                        </div>
-                        <p className="text-[11px] text-slate-400 mt-1">
-                          {(() => {
-                            try {
-                              const { radiusMiles } = polygonToCenterRadius(district.geoJson);
-                              return `~${radiusMiles} mi radius • Created ${new Date(district.createdAt).toLocaleDateString()}`;
-                            } catch {
-                              return `Created ${new Date(district.createdAt).toLocaleDateString()}`;
-                            }
-                          })()}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 sm:shrink-0">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleToggleActive(district)}
-                        className="rounded-xl text-xs font-bold gap-1.5"
-                      >
-                        {district.active ? (
-                          <>
-                            <PowerOff className="h-3.5 w-3.5" />
-                            Deactivate
-                          </>
-                        ) : (
-                          <>
-                            <Power className="h-3.5 w-3.5" />
-                            Activate
-                          </>
-                        )}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => startEdit(district)}
-                        className="rounded-xl text-xs font-bold gap-1.5"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleDeleteClick(district)}
-                        className="rounded-xl text-xs font-bold gap-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/10"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-red-500" />
-              Delete Service Area
-            </DialogTitle>
-            <DialogDescription>
-              This action cannot be undone. The area polygon and all associated
-              driver preferences will be permanently removed.
-            </DialogDescription>
-          </DialogHeader>
-
-          {districtToDelete && (
-            <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <MapPin className="h-5 w-5 text-red-400 shrink-0" />
-                <div>
-                  <p className="font-extrabold text-sm">{districtToDelete.name}</p>
-                  <p className="text-xs text-slate-400 font-mono">{districtToDelete.code}</p>
-                </div>
               </div>
             </div>
-          )}
+          </CardHeader>
+          <CardContent className="p-0">
+            {loadError ? (
+              <div className="h-[520px] flex items-center justify-center text-sm text-rose-500">
+                Failed to load Google Maps — check VITE_GOOGLE_MAPS_API_KEY.
+              </div>
+            ) : !isLoaded ? (
+              <div className="h-[520px] flex items-center justify-center">
+                <Loader2 className="w-8 h-8 animate-spin text-slate-400" />
+              </div>
+            ) : (
+              <div className="relative">
+                <GoogleMap
+                  mapContainerStyle={CONTAINER_STYLE}
+                  center={center}
+                  zoom={editMode ? 8 : DEFAULT_ZOOM}
+                  options={{
+                    streetViewControl: false,
+                    mapTypeControl: false,
+                    fullscreenControl: true,
+                    draggableCursor: 'default',
+                  }}
+                >
+                  <Polygon
+                    path={propPaths}
+                    onLoad={handlePolygonLoad}
+                    options={{
+                      fillColor: '#84cc16',
+                      fillOpacity: editMode ? 0.25 : 0.18,
+                      strokeColor: '#65a30d',
+                      strokeOpacity: 1,
+                      strokeWeight: 2,
+                      editable: editMode,
+                      draggable: editMode,
+                      clickable: false,
+                    }}
+                  />
+                </GoogleMap>
+                {editMode && (
+                  <div className="absolute left-3 bottom-3 rounded-xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 shadow">
+                    {vertexCount} vertex{vertexCount === 1 ? '' : 'es'} — drag any of them, or drag an edge to add one
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setDeleteDialogOpen(false);
-                setDistrictToDelete(null);
-              }}
-              className="rounded-xl font-bold"
-            >
+        {/* How it works */}
+        <Card className="rounded-3xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <CardContent className="p-5">
+            <div className="flex items-start gap-3">
+              <Info className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
+              <div className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed space-y-1">
+                <p>
+                  <strong className="text-slate-700 dark:text-slate-200">What green means:</strong> the driver&apos;s home ZIP sits
+                  inside this polygon — the team reviews those first and follows up by phone. It does <strong>not</strong> mean
+                  approved; status changes are always manual, and a deactivated driver stays deactivated even inside the zone.
+                </p>
+                <p>
+                  Drivers outside the polygon (but in California) stay gray on the waitlist — they are not rejected. Drivers with
+                  no usable ZIP stay flagged for review. Saving a new polygon re-checks every driver automatically, and every
+                  badge flip is audit-logged with its triggering ZIP.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </main>
+
+      {/* Confirm dialog — OUTCOME first, deltas second. "Turn green/gray"
+          counts are CHANGES vs the last SAVED shape: if the saved zone
+          already covers a driver, redrawing inside it shows 0 flips even
+          though the preview worked — so the dialog leads with the absolute
+          where-will-everyone-land numbers (summary.inArea/outOfArea). */}
+      <Dialog open={showConfirm} onOpenChange={(open) => { if (!open) setShowConfirm(false); }}>
+        <DialogContent className="rounded-3xl max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black flex items-center gap-2">
+              <Users className="w-5 h-5 text-emerald-500" />
+              Apply the new zone?
+            </DialogTitle>
+            <DialogDescription>
+              Saving re-runs the ZIP check for every driver. Here is where every driver lands after the save:
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2 text-sm">
+            <div className="flex items-center justify-between rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2">
+              <div>
+                <div className="font-bold text-emerald-700 dark:text-emerald-300">Will be green (in pickup area)</div>
+                {(summary?.flippedToIn ?? 0) > 0 && (
+                  <div className="text-[11px] font-bold text-emerald-600/80 dark:text-emerald-400/80">+{summary?.flippedToIn} newly green vs the saved zone</div>
+                )}
+              </div>
+              <span className="font-black text-lg text-emerald-700 dark:text-emerald-300">{summary?.inArea ?? 0}</span>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
+              <div>
+                <div className="font-bold text-slate-600 dark:text-slate-300">Will be gray (out of area)</div>
+                {(summary?.flippedToOut ?? 0) > 0 && (
+                  <div className="text-[11px] font-bold text-slate-500">+{summary?.flippedToOut} newly gray vs the saved zone</div>
+                )}
+              </div>
+              <span className="font-black text-lg text-slate-600 dark:text-slate-300">{summary?.outOfArea ?? 0}</span>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/30 px-3 py-2">
+              <span className="font-bold text-amber-700 dark:text-amber-300">Unresolved / flagged</span>
+              <span className="font-black text-lg text-amber-700 dark:text-amber-300">{summary?.unresolved ?? 0}</span>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Out of {summary?.totalDrivers ?? 0} drivers. The "+ newly" counts are changes against the zone that is saved RIGHT NOW — shrinking the saved zone first is what makes a later, larger shape show newly-green drivers.
+            </p>
+            {(summary?.flippedZipsIn?.length ?? 0) + (summary?.flippedZipsOut?.length ?? 0) > 0 && (
+              <p className="text-[11px] text-slate-400 pt-1">
+                Sample flipping ZIPs: {[...(summary?.flippedZipsIn ?? []), ...(summary?.flippedZipsOut ?? [])].slice(0, 8).join(', ')}
+                {(summary?.flippedZipsIn?.length ?? 0) + (summary?.flippedZipsOut?.length ?? 0) > 8 ? ' …' : ''}
+              </p>
+            )}
+            <p className="text-[11px] text-slate-400">
+              No driver is approved, rejected, or deactivated by this — badges are informational; the team reviews and decides.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="rounded-2xl font-extrabold" onClick={() => setShowConfirm(false)} disabled={saveMutation.isPending}>
               Cancel
             </Button>
-            <Button
-              onClick={confirmDelete}
-              disabled={deleteDistrict.isPending}
-              className="rounded-xl font-bold bg-red-500 hover:bg-red-600 text-white"
-            >
-              {deleteDistrict.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-              Delete Area
+            <Button className="rounded-2xl lime-btn font-extrabold" onClick={confirmSave} disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-1 animate-spin" /> Saving…
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4 mr-1" /> Save &amp; recheck all
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
