@@ -27,6 +27,7 @@ import {
   Flag,
   Edit3,
   Power,
+  LocateFixed,
 } from 'lucide-react'
 import {
   Card,
@@ -103,6 +104,17 @@ const configCards = [
     chips: [
       { icon: MapPin, label: "Zones" },
       { icon: Edit3, label: "Draw" },
+      { icon: Power, label: "Toggle" },
+    ]
+  },
+  {
+    href: "/admin-service-area",
+    icon: LocateFixed,
+    title: "Service Areas",
+    description: "Quick circular coverage zones: click the map for a center, set a radius, and save. Same service area list as districts.",
+    chips: [
+      { icon: LocateFixed, label: "Circle" },
+      { icon: MapPin, label: "Center" },
       { icon: Power, label: "Toggle" },
     ]
   },

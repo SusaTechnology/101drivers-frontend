@@ -280,6 +280,8 @@ interface JobItem {
     } | null;
   } | null;
   outsidePreferredRadius: boolean
+  hiddenByDriverMinimums: boolean | null
+  hiddenReason: string | null
 }
 
 // ── Reusable Route Thumbnail SVG ──────────────────────────────────
@@ -713,6 +715,16 @@ export default function DriverGigBoardPage() {
       params.append('sortBy', 'BEST_MATCH')
     }
 
+    // AB5: driver-set pay minimums — sent so the backend can filter the feed
+    // server-side (authoritative). If the backend ignores them, the app keeps
+    // its local fallback filter so the driver's setting always applies.
+    if (jobMinimums.minPayoutPerJob != null) {
+      params.append('minPayoutPerJob', String(jobMinimums.minPayoutPerJob))
+    }
+    if (jobMinimums.maxTripDistanceMiles != null) {
+      params.append('maxTripDistanceMiles', String(jobMinimums.maxTripDistanceMiles))
+    }
+
     return params.toString()
   }
 
@@ -908,19 +920,26 @@ export default function DriverGigBoardPage() {
       stackingBlocked: item.stackingBlocked || null,
       stackingDetails: item.stackingDetails || null,
       outsidePreferredRadius: item.outsidePreferredRadius || false,
+      hiddenByDriverMinimums: item.hiddenByDriverMinimums ?? null,
+      hiddenReason: item.hiddenByDriverMinimumsReason ?? item.hiddenReason ?? null,
     })) || []
   }, [deliveriesData])
 
-  // AB5: split the feed by the driver's own pay minimums. Hidden jobs stay
-  // viewable and bookable any time — the driver still decides what to accept.
+  // AB5: split the feed by the driver's own pay minimums. The backend's
+  // decision (when it returns hiddenByDriverMinimums) wins; otherwise the app
+  // falls back to the local check. Hidden jobs stay viewable and bookable any
+  // time — the driver still decides what to accept.
   const { visibleJobs, hiddenJobs } = useMemo(() => {
     const visible: JobItem[] = []
     const hidden: JobItem[] = []
     for (const job of jobs) {
-      if (
-        evaluateJobAgainstMinimums(job.payout, job.miles, jobMinimums) ===
-        'visible'
-      ) {
+      const result =
+        job.hiddenByDriverMinimums === true
+          ? 'below-payout'
+          : job.hiddenByDriverMinimums === false
+            ? 'visible'
+            : evaluateJobAgainstMinimums(job.payout, job.miles, jobMinimums)
+      if (result === 'visible') {
         visible.push(job)
       } else {
         hidden.push(job)
