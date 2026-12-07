@@ -69,6 +69,7 @@ import {
   List,
   Briefcase,
   Funnel,
+  EyeOff,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -112,6 +113,12 @@ import DriverBottomNav from '../layout/DriverBottomNav'
 import { useJsApiLoader } from '@react-google-maps/api'
 import { GOOGLE_MAPS_LIBRARIES, GOOGLE_MAPS_SCRIPT_ID } from '@/lib/google-maps-config'
 import { BUSINESS_TZ } from '@/lib/timezone'
+import {
+  getJobMinimums,
+  writeJobMinimums,
+  evaluateJobAgainstMinimums,
+  type JobMinimums,
+} from '@/lib/jobMinimums'
 
 // ── Filter options matching backend API ──────────────────────────
 const FILTER_OPTIONS = {
@@ -297,7 +304,7 @@ function RouteThumbnail() {
 }
 
 // ── Gig Card Component ────────────────────────────────────────────
-function GigCard({ job, onClick, isMapsLoaded }: { job: JobItem; onClick: () => void; isMapsLoaded: boolean }) {
+function GigCard({ job, onClick, isMapsLoaded, hiddenByMinimums = false }: { job: JobItem; onClick: () => void; isMapsLoaded: boolean; hiddenByMinimums?: boolean }) {
   const hasDropoffCoords = job.dropoffLat != null && job.dropoffLng != null
   const isBlocked = !!job.stackingBlocked
   const isOutsideRadius = !!job.outsidePreferredRadius
@@ -456,9 +463,14 @@ function GigCard({ job, onClick, isMapsLoaded }: { job: JobItem; onClick: () => 
               )}
 
               {job.payout != null && (
-                <span className="text-[22px] font-black text-green-600 dark:text-green-400 leading-none tracking-tight mt-2.5">
-                  {formatCurrency(job.payout)}
-                </span>
+                <div className="mt-2.5 flex flex-col items-end gap-0.5">
+                  <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                    Our offer
+                  </span>
+                  <span className="text-[22px] font-black text-green-600 dark:text-green-400 leading-none tracking-tight">
+                    {formatCurrency(job.payout)}
+                  </span>
+                </div>
               )}
             </div>
           </div>
@@ -474,6 +486,11 @@ function GigCard({ job, onClick, isMapsLoaded }: { job: JobItem; onClick: () => 
             <div className="flex items-center gap-1.5">
               <Navigation className="w-4 h-4 text-blue-500" />
               <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Beyond Your Radius</span>
+            </div>
+          ) : hiddenByMinimums ? (
+            <div className="flex items-center gap-1.5">
+              <EyeOff className="w-4 h-4 text-slate-400" />
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Hidden by Your Pay Setting</span>
             </div>
           ) : (
             <ArrowRight className="w-7 h-7 text-green-600 dark:text-green-400" strokeWidth={3} />
@@ -555,6 +572,10 @@ export default function DriverGigBoardPage() {
     radiusMiles: 'ANY',
     datePreset: 'ALL',
   })
+
+  // AB5: driver-set pay minimums (each driver decides which jobs they see)
+  const [jobMinimums, setJobMinimumsState] = useState<JobMinimums>(() => getJobMinimums())
+  const [showHiddenJobs, setShowHiddenJobs] = useState(false)
 
   // Location toggle state
   const [useMyLocation, setUseMyLocation] = useState(() =>
@@ -754,6 +775,44 @@ export default function DriverGigBoardPage() {
   })
   const unreadCount = inboxData?.unreadCount || 0
 
+  // AB5: prefer the minimums saved on the driver's profile (cross-device sync).
+  // If the backend doesn't store these fields yet, keep the local values.
+  const { data: minimumsProfile } = useDataQuery<any>({
+    apiEndPoint: `${import.meta.env.VITE_API_URL}/api/drivers/${driverId}`,
+    noFilter: true,
+    enabled: Boolean(driverId),
+    staleTime: 5 * 60 * 1000,
+  })
+  useEffect(() => {
+    const p = minimumsProfile?.preferences
+    if (!p) return
+    const serverKeepsMinimums =
+      Array.isArray(p.jobMinimumsHistory) && p.jobMinimumsHistory.length > 0
+    if (
+      !serverKeepsMinimums &&
+      p.minPayoutPerJob == null &&
+      p.maxTripDistanceMiles == null
+    )
+      return
+    const current = getJobMinimums()
+    const next: JobMinimums = {
+      minPayoutPerJob:
+        p.minPayoutPerJob != null
+          ? Number(p.minPayoutPerJob)
+          : serverKeepsMinimums
+            ? null
+            : current.minPayoutPerJob,
+      maxTripDistanceMiles:
+        p.maxTripDistanceMiles != null
+          ? Number(p.maxTripDistanceMiles)
+          : serverKeepsMinimums
+            ? null
+            : current.maxTripDistanceMiles,
+    }
+    setJobMinimumsState(next)
+    writeJobMinimums(next)
+  }, [minimumsProfile])
+
   // Google Maps is needed only for MiniRouteMap in cards
   const { isLoaded } = useJsApiLoader({
     id: GOOGLE_MAPS_SCRIPT_ID,
@@ -851,6 +910,24 @@ export default function DriverGigBoardPage() {
       outsidePreferredRadius: item.outsidePreferredRadius || false,
     })) || []
   }, [deliveriesData])
+
+  // AB5: split the feed by the driver's own pay minimums. Hidden jobs stay
+  // viewable and bookable any time — the driver still decides what to accept.
+  const { visibleJobs, hiddenJobs } = useMemo(() => {
+    const visible: JobItem[] = []
+    const hidden: JobItem[] = []
+    for (const job of jobs) {
+      if (
+        evaluateJobAgainstMinimums(job.payout, job.miles, jobMinimums) ===
+        'visible'
+      ) {
+        visible.push(job)
+      } else {
+        hidden.push(job)
+      }
+    }
+    return { visibleJobs: visible, hiddenJobs: hidden }
+  }, [jobs, jobMinimums])
 
   return (
     <div className="min-h-screen bg-background-light dark:bg-background-dark font-sans antialiased text-slate-900 dark:text-white flex flex-col">
@@ -1009,7 +1086,7 @@ export default function DriverGigBoardPage() {
         {/* Section header */}
         <div className="flex items-end justify-between gap-4 mb-3">
           <h2 className="text-sm font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Gigs Nearby ({jobs.length})
+            Gigs Nearby ({visibleJobs.length})
           </h2>
         </div>
 
@@ -1034,19 +1111,37 @@ export default function DriverGigBoardPage() {
         )}
 
         {/* Empty */}
-        {!isLoading && !isError && jobs.length === 0 && (
+        {!isLoading && !isError && visibleJobs.length === 0 && (
           <Card className="border-slate-200 dark:border-slate-700/60 shadow-sm p-8 text-center rounded-2xl">
             <div className="flex flex-col items-center gap-2">
               <Inbox className="w-8 h-8 text-slate-400" />
-              <p className="text-sm text-slate-600 dark:text-slate-400">No gigs available at the moment.</p>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                {hiddenJobs.length > 0
+                  ? 'No gigs match your pay setting right now.'
+                  : 'No gigs available at the moment.'}
+              </p>
             </div>
           </Card>
         )}
 
+        {/* AB5: jobs hidden by the driver's own pay setting — tap to see them */}
+        {hiddenJobs.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowHiddenJobs((v) => !v)}
+            className="w-full mb-3 flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+          >
+            <EyeOff className="w-3.5 h-3.5 shrink-0" />
+            {showHiddenJobs
+              ? `Hide ${hiddenJobs.length} job${hiddenJobs.length === 1 ? '' : 's'} hidden by your pay setting`
+              : `${hiddenJobs.length} job${hiddenJobs.length === 1 ? '' : 's'} hidden by your setting — tap to see them`}
+          </button>
+        )}
+
         {/* Gig Cards */}
-        {jobs.length > 0 && (
+        {(visibleJobs.length > 0 || (showHiddenJobs && hiddenJobs.length > 0)) && (
           <div className="flex flex-col gap-3">
-            {jobs.map((job) => (
+            {visibleJobs.map((job) => (
               <GigCard
                 key={job.id}
                 job={job}
@@ -1054,6 +1149,16 @@ export default function DriverGigBoardPage() {
                 isMapsLoaded={isLoaded}
               />
             ))}
+            {showHiddenJobs &&
+              hiddenJobs.map((job) => (
+                <GigCard
+                  key={job.id}
+                  job={job}
+                  onClick={() => handleViewJob(job.id)}
+                  isMapsLoaded={isLoaded}
+                  hiddenByMinimums
+                />
+              ))}
           </div>
         )}
       </main>

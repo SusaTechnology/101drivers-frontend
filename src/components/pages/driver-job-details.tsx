@@ -607,9 +607,17 @@ export default function DriverJobDetailsPage() {
                 </h1>
 
                 <p className="mt-1 text-xs text-slate-500">Status: {job.status === 'LISTED' ? 'Available' : job.status}</p>
+                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-md">
+                  This is our current offer for this job. As an independent
+                  driver, accepting it is always your choice — you can decline
+                  without penalty.
+                </p>
               </div>
 
               <div className="text-left sm:text-right">
+                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Our offer to you
+                </p>
                 <p className="text-2xl font-black text-primary">
                   {formatCurrency(payout)}
                 </p>
@@ -852,7 +860,7 @@ export default function DriverJobDetailsPage() {
             <AlertDialog open={showConfirmAccept} onOpenChange={(open) => { if (!bookMutation.isPending) setShowConfirmAccept(open) }}>
               <AlertDialogContent className="max-w-[440px] rounded-2xl">
                 <AlertDialogHeader>
-                  <AlertDialogTitle className="text-xl font-black">Confirm</AlertDialogTitle>
+                  <AlertDialogTitle className="text-xl font-black">Accept this offer?</AlertDialogTitle>
                   <AlertDialogDescription className="sr-only">
                     Review and confirm this delivery acceptance.
                   </AlertDialogDescription>
@@ -870,7 +878,7 @@ export default function DriverJobDetailsPage() {
                   </div>
                   <div className="grid grid-cols-3 gap-3 text-center">
                     <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Payout</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Our Offer</p>
                       <p className="text-base font-black text-primary mt-0.5">{formatCurrency(payout)}</p>
                     </div>
                     <div>
@@ -894,6 +902,13 @@ export default function DriverJobDetailsPage() {
                   Once confirmed, this delivery is <span className="underline">locked </span> in and cannot be cancelled from the app. <span className="underline">Contact Support</span> if you cannot complete it.                  </p>
                 </div>
 
+                {/* AB5: acceptance is the driver's own choice */}
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  By confirming, you accept this offer as an independent
+                  driver. Declining or ignoring jobs never affects your
+                  standing on 101 Drivers.
+                </p>
+
                 <div className="flex flex-row gap-3 mt-2">
                   <AlertDialogCancel
                     className="flex-1 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
@@ -907,7 +922,7 @@ export default function DriverJobDetailsPage() {
                     className="flex-1 rounded-2xl bg-[#34C759] hover:bg-[#2db84e] text-black font-extrabold disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {bookMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-                    {bookMutation.isPending ? 'Confirming…' : 'Confirm'}
+                    {bookMutation.isPending ? 'Confirming…' : 'Accept Offer'}
                   </Button>
                 </div>
               </AlertDialogContent>
@@ -942,7 +957,7 @@ export default function DriverJobDetailsPage() {
               onClick={() => setShowImportantNotice(true)}
               className="flex-1 px-6 py-4 rounded-2xl font-extrabold transition bg-[#34C759] hover:bg-[#2db84e] text-white"
             >
-              Accept
+              Accept Offer
             </Button>
           </div>
         </div>

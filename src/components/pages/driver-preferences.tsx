@@ -27,6 +27,8 @@ import {
   Camera,
   CreditCard,
   ArrowRight as ArrowForward,
+  DollarSign,
+  ChevronDown,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -56,6 +58,13 @@ import { useJsApiLoader } from '@react-google-maps/api'
 import { GOOGLE_MAPS_LIBRARIES, GOOGLE_MAPS_SCRIPT_ID } from '@/lib/google-maps-config'
 import PickupZoneOverlay from '@/components/map/PickupZoneOverlay'
 import { usePickupZones } from '@/hooks/usePickupZones'
+import {
+  SUGGESTED_MIN_PAYOUT,
+  getJobMinimums,
+  setJobMinimums,
+  getMinimumsHistory,
+  type JobMinimumsChange,
+} from '@/lib/jobMinimums'
 // import DriverBottomNav from '../layout/DriverBottomNav'
 
 // Form schema – includes all fields for the combined payload
@@ -67,6 +76,10 @@ const preferencesSchema = z.object({
   // Service Area (maps to preferences object)
   primaryZip: z.string().regex(/^\d{5}$/, 'Enter a valid 5-digit ZIP code').optional().or(z.literal('')),
   radius: z.string().optional(),
+
+  // AB5: driver-set job minimums (maps to preferences object)
+  minPayoutPerJob: z.string().optional(),
+  jobMaxTripDistance: z.string().optional(),
 
   // Location (home base)
   homeBaseLat: z.number().optional(),
@@ -173,6 +186,12 @@ export default function DriverPreferencesPage() {
   // CA Only toggle state
   const [caOnly, setCaOnly] = useState(false)
 
+  // AB5: driver-set job minimums — "More filters" reveal + change-history record
+  const [showJobFilters, setShowJobFilters] = useState(false)
+  const [jobMinimumsHistory, setJobMinimumsHistory] = useState<JobMinimumsChange[]>(
+    () => getMinimumsHistory(),
+  )
+
   // Fetch driver profile to prefill form
   const {
     data: driverProfile,
@@ -224,6 +243,8 @@ export default function DriverPreferencesPage() {
       profilePhotoUrl: '',
       primaryZip: '',
       radius: '25',
+      minPayoutPerJob: String(SUGGESTED_MIN_PAYOUT),
+      jobMaxTripDistance: '',
       homeBaseLat: undefined,
       homeBaseLng: undefined,
       homeBaseCity: '',
@@ -250,6 +271,19 @@ export default function DriverPreferencesPage() {
         profilePhotoUrl: driverProfile.profilePhotoUrl || '',
         primaryZip: driverProfile.preferences?.city || '',
         radius: driverProfile.preferences?.radiusMiles?.toString() || '25',
+        // AB5: driver-set job minimums — server value if stored, else the local record
+        minPayoutPerJob:
+          driverProfile.preferences?.minPayoutPerJob != null
+            ? String(driverProfile.preferences.minPayoutPerJob)
+            : getJobMinimums().minPayoutPerJob != null
+              ? String(getJobMinimums().minPayoutPerJob)
+              : String(SUGGESTED_MIN_PAYOUT),
+        jobMaxTripDistance:
+          driverProfile.preferences?.maxTripDistanceMiles != null
+            ? String(driverProfile.preferences.maxTripDistanceMiles)
+            : getJobMinimums().maxTripDistanceMiles != null
+              ? String(getJobMinimums().maxTripDistanceMiles)
+              : '',
         homeBaseLat: driverProfile.location?.homeBaseLat ?? undefined,
         homeBaseLng: driverProfile.location?.homeBaseLng ?? undefined,
         homeBaseCity: driverProfile.location?.homeBaseCity || '',
@@ -281,6 +315,11 @@ export default function DriverPreferencesPage() {
 
       // Sync soundEnabled to localStorage for dashboard-list to read
       localStorage.setItem('driverSoundEnabled', String(driverProfile.alerts?.soundEnabled ?? true))
+
+      // AB5 record: if the server keeps the change history, prefer it over the local one
+      if (Array.isArray(driverProfile.preferences?.jobMinimumsHistory)) {
+        setJobMinimumsHistory(driverProfile.preferences.jobMinimumsHistory)
+      }
     }
   }, [driverProfile, form]);
 
@@ -469,12 +508,36 @@ export default function DriverPreferencesPage() {
         }
       : undefined
 
+    // AB5: record the driver's own pay minimums (date + value) before saving,
+    // so the change history travels with the profile payload
+    const minPayoutPerJob = data.minPayoutPerJob
+      ? parseFloat(data.minPayoutPerJob)
+      : null
+    const jobMaxTripDistance = data.jobMaxTripDistance
+      ? parseFloat(data.jobMaxTripDistance)
+      : null
+    const previous = getJobMinimums()
+    const minimumsChanged =
+      previous.minPayoutPerJob !== minPayoutPerJob ||
+      previous.maxTripDistanceMiles !== jobMaxTripDistance
+    const updatedHistory = minimumsChanged
+      ? setJobMinimums({
+          minPayoutPerJob,
+          maxTripDistanceMiles: jobMaxTripDistance,
+        })
+      : getMinimumsHistory()
+    setJobMinimumsHistory(updatedHistory)
+
     const payload = {
       phone: data.phone || undefined,
       profilePhotoUrl: data.profilePhotoUrl || undefined,
       preferences: {
         city: data.primaryZip || undefined,
         radiusMiles: data.radius ? parseFloat(data.radius) : null,
+        // AB5: driver-set job minimums + their change record
+        minPayoutPerJob,
+        maxTripDistanceMiles: jobMaxTripDistance,
+        jobMinimumsHistory: updatedHistory,
       },
       alerts: {
         enabled: data.alertEnabled,
@@ -883,6 +946,93 @@ export default function DriverPreferencesPage() {
                   onCheckedChange={(checked) => form.setValue('soundEnabled', checked as boolean)}
                 />
               </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Job Pay Setting — AB5: drivers set their own terms */}
+        <Card className="border-slate-200 dark:border-slate-800 shadow-lg">
+          <CardContent className="p-6 sm:p-7 space-y-5">
+            <div className="flex items-center gap-4">
+              <div className="w-11 h-11 rounded-2xl bg-primary/10 border border-primary/25 flex items-center justify-center shrink-0">
+                <DollarSign className="w-5 h-5 text-primary" />
+              </div>
+              <div>
+                <h2 className="text-lg font-black text-slate-900 dark:text-white">Jobs You See</h2>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                  Choose the jobs you want, based on your own pay minimums.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="min-payout" className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Show me jobs that pay at least
+              </Label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-black text-slate-400">$</span>
+                <Input
+                  id="min-payout"
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  placeholder={String(SUGGESTED_MIN_PAYOUT)}
+                  {...form.register('minPayoutPerJob')}
+                  className="h-12 pl-8 pr-4 rounded-2xl border-slate-200 dark:border-slate-700 dark:bg-slate-800/40 text-base font-bold"
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                This is a suggestion. Set any amount you like and change it any time. A lower number shows you more jobs.
+              </p>
+              {jobMinimumsHistory.length > 0 && (
+                <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                  Last changed{' '}
+                  {new Date(
+                    jobMinimumsHistory[jobMinimumsHistory.length - 1]?.changedAt || '',
+                  ).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                  {' '}· {jobMinimumsHistory.length} change{jobMinimumsHistory.length === 1 ? '' : 's'} recorded
+                </p>
+              )}
+            </div>
+
+            {/* More filters (optional) */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowJobFilters((v) => !v)}
+                className="flex items-center gap-1.5 text-xs font-extrabold text-primary hover:underline"
+              >
+                More filters
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${showJobFilters ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {showJobFilters && (
+                <div className="mt-3 space-y-2">
+                  <Label htmlFor="job-max-distance" className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    Maximum trip distance (optional)
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="job-max-distance"
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="numeric"
+                      placeholder="Any distance"
+                      {...form.register('jobMaxTripDistance')}
+                      className="h-12 px-4 rounded-2xl border-slate-200 dark:border-slate-700 dark:bg-slate-800/40 text-base font-bold"
+                    />
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                      miles
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Leave empty to see jobs at any distance.
+                  </p>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
