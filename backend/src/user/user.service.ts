@@ -1531,6 +1531,9 @@ async getAdminUserDetail(id: string): Promise<any> {
               id: true,
               city: true,
               radiusMiles: true,
+              minPayoutPerJob: true,
+              minPayoutPerMile: true,
+              maxTripDistanceMiles: true,
             },
           },
           alerts: {

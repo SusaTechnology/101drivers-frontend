@@ -20,7 +20,10 @@ import {
   UserPlus,
   LogIn,
   Users,
+  DatabaseBackup,
+  DollarSign,
 } from 'lucide-react'
+import { usePatch, useUpdate } from '@/lib/tanstack/dataQuery'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Area,
@@ -49,6 +52,7 @@ import {
   useAnalyticsHourly,
   useAnalyticsOverview,
   useAnalyticsRecords,
+  useAnalyticsRetentionStatus,
   type MetricsRange,
 } from '@/hooks/useAnalytics'
 
@@ -188,6 +192,51 @@ export default function AdminMetricsPage() {
   }, [])
 
   const data = overview.data
+
+  // ── Data retention + driver feed suggestion (AB5) ──
+  const retentionStatus = useAnalyticsRetentionStatus()
+  const [retentionDaysInput, setRetentionDaysInput] = useState<string>('')
+  const [suggestionInput, setSuggestionInput] = useState<string>('')
+  useEffect(() => {
+    if (retentionStatus.data && retentionDaysInput === '') {
+      setRetentionDaysInput(String(retentionStatus.data.retentionDays))
+    }
+  }, [retentionStatus.data, retentionDaysInput])
+  const saveRetention = usePatch(`${import.meta.env.VITE_API_URL}/api/analytics/retention/days`, {
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['analytics', 'retention'] })
+    },
+    successMessage: 'Retention window saved',
+  })
+  const runRetention = usePatch(`${import.meta.env.VITE_API_URL}/api/analytics/retention/run`, {
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['analytics', 'retention'] })
+      overview.refetch()
+    },
+    successMessage: 'Rollup + purge complete — dashboard totals preserved',
+  })
+  const saveSuggestion = useUpdate(
+    `${import.meta.env.VITE_API_URL}/api/appSettings/driver-feed-suggestion`,
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['appSettings'] })
+      },
+      successMessage: 'Suggested minimum saved',
+    }
+  )
+  const [suggestionFetched, setSuggestionFetched] = useState(false)
+  useEffect(() => {
+    // Prefill the suggestion input from the public endpoint once.
+    if (!suggestionFetched) {
+      fetch(`${import.meta.env.VITE_API_URL}/api/appSettings/public/driver-feed-suggestion`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.suggestedMinPayout != null) setSuggestionInput(String(d.suggestedMinPayout))
+        })
+        .catch(() => {})
+        .finally(() => setSuggestionFetched(true))
+    }
+  }, [suggestionFetched])
 
   // Main chart rows: hourly for 24H, daily for 7D/30D, monthly for 12M.
   const mainRows: Record<string, number | string>[] = useMemo(() => {
@@ -385,6 +434,108 @@ export default function AdminMetricsPage() {
               </div>
             )
           })}
+        </div>
+
+        {/* ── Data retention + driver feed suggestion ── */}
+        <div className="rounded-xl border bg-card p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <DatabaseBackup className="h-4 w-4 text-muted-foreground" />
+              <h3 className="text-sm font-semibold">Metrics retention</h3>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Raw page-view / sign-up / sign-in rows older than this window are
+              rolled up into daily aggregates and deleted — the dashboard totals
+              and charts keep every number forever. Delivery metrics are never
+              deleted.
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={30}
+                max={3650}
+                value={retentionDaysInput}
+                onChange={(e) => setRetentionDaysInput(e.target.value)}
+                className="h-8 w-24 rounded-md border bg-background px-2 text-sm tabular-nums"
+                aria-label="Retention days"
+              />
+              <span className="text-xs text-muted-foreground">days</span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const days = Number(retentionDaysInput)
+                  if (Number.isFinite(days) && days >= 30 && days <= 3650) {
+                    saveRetention.mutate({ retentionDays: days })
+                  }
+                }}
+                disabled={saveRetention.isPending}
+                className="h-8"
+              >
+                Save window
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => runRetention.mutate(undefined as any)}
+                disabled={runRetention.isPending}
+                className="h-8"
+              >
+                {runRetention.isPending ? 'Running…' : 'Roll up + purge now'}
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {retentionStatus.data
+                ? `Last run ${
+                    retentionStatus.data.lastRunAt
+                      ? new Date(retentionStatus.data.lastRunAt).toLocaleString()
+                      : 'never'
+                  } · purged ${retentionStatus.data.lastPurgedRows ?? 0} rows · ${
+                    retentionStatus.data.rolledUpDaysStored
+                  } day aggregates stored`
+                : 'Loading retention status…'}
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <DollarSign className="h-4 w-4 text-muted-foreground" />
+              <h3 className="text-sm font-semibold">Driver feed suggested minimum</h3>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              The suggested &quot;Show me jobs that pay at least $___&quot; placeholder on
+              the driver Preferences screen (AB5). A placeholder only — nothing is
+              stored for a driver unless they edit it and save their preferences.
+            </p>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={suggestionInput}
+                  onChange={(e) => setSuggestionInput(e.target.value)}
+                  className="h-8 w-24 rounded-md border bg-background pl-6 pr-2 text-sm tabular-nums"
+                  aria-label="Suggested minimum payout"
+                />
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const value = Number(suggestionInput)
+                  if (Number.isFinite(value) && value >= 1 && value <= 1000) {
+                    saveSuggestion.mutate({ suggestedMinPayout: value })
+                  }
+                }}
+                disabled={saveSuggestion.isPending}
+                className="h-8"
+              >
+                Save suggestion
+              </Button>
+            </div>
+          </div>
         </div>
 
         {/* Main activity chart */}

@@ -22,6 +22,27 @@ export class DriverProfilePreferenceInput {
   @Type(() => Number)
   @IsNumber()
   radiusMiles?: number | null;
+
+  // ── AB5 driver-set pay minimums ──
+  // All optional; null clears the filter. Only applied when the driver
+  // explicitly saves Preferences (never from a placeholder).
+  @swagger.ApiProperty({ required: false, nullable: true })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  minPayoutPerJob?: number | null;
+
+  @swagger.ApiProperty({ required: false, nullable: true })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  minPayoutPerMile?: number | null;
+
+  @swagger.ApiProperty({ required: false, nullable: true })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  maxTripDistanceMiles?: number | null;
 }
 
 export class DriverProfileAlertsInput {

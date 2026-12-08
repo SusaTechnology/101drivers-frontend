@@ -79,6 +79,30 @@ export class DriverController extends DriverControllerBase {
     }
     return driver.id;
   }
+  // ── Payout-minimum change history (AB5) ────────────────────────────────
+  // The driver themself can review their own history; admins can read any
+  // driver's history (compliance). Declared BEFORE the base catch-alls.
+  @common.Get(":id/payout-preference-history")
+  @swagger.ApiOkResponse({ description: "Applied pay-minimum change history" })
+  @common.UseGuards(defaultAuthGuard.DefaultAuthGuard)
+  async getPayoutPreferenceHistory(
+    @common.Param("id") driverId: string,
+    @common.Req() request: Request
+  ): Promise<{ items: unknown[] }> {
+    const user: any = (request as any).user ?? null;
+    const isAdmin =
+      Array.isArray(user?.roles) && user.roles.includes("ADMIN");
+    if (!isAdmin) {
+      const ownProfileId = await this.resolveDriverProfileId(request);
+      if (ownProfileId !== driverId) {
+        throw new common.ForbiddenException(
+          "You can only view your own payout preference history"
+        );
+      }
+    }
+    return this.service.getPayoutPreferenceHistory(driverId);
+  }
+
   // ── Driver self-service onboarding routes ──────────────────────────────
   // These routes MUST be declared BEFORE the base-style catch-alls below
   // (driver -> GET /:id, updateDriver -> PATCH /:id). NestJS scans controller

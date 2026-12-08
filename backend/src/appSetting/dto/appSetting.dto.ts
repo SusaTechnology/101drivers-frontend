@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { Type } from "class-transformer";
 import {
   IsBoolean,
   IsDateString,
@@ -792,4 +793,18 @@ export class UpdatePayoutSettingsBody {
   @IsOptional()
   @IsBoolean()
   driverCashoutEnabled?: boolean;
+}
+export class DriverFeedSuggestionSettingsResponseDto {
+  /** Suggested "Show me jobs that pay at least $___" placeholder value. */
+  @ApiProperty({ example: 30 })
+  suggestedMinPayout!: number;
+}
+
+export class UpdateDriverFeedSuggestionSettingsBody {
+  @ApiProperty({ example: 30 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(1000)
+  suggestedMinPayout!: number;
 }

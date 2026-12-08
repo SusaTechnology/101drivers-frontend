@@ -31,6 +31,8 @@ import {
   SocialLinks,
   QuoteUsageLimitsResponseDto,
   UpdateQuoteUsageLimitsBody,
+  DriverFeedSuggestionSettingsResponseDto,
+  UpdateDriverFeedSuggestionSettingsBody,
 } from "./dto/appSetting.dto";
 // Default policy lives in a standalone module so the DB seed shares the
 // EXACT same values — service fallback and seeded row can never drift.
@@ -54,6 +56,13 @@ const REFERRAL_PROGRAM_SETTINGS_KEY = "REFERRAL_PROGRAM_SETTINGS";
 // (via prisma, to avoid a module-dependency cycle) to build the WhatsApp
 // deep link for customer delivery emails — it needs the same key string.
 export const WHATSAPP_SUPPORT_SETTINGS_KEY = "WHATSAPP_SUPPORT_SETTINGS";
+
+// AB5: the suggested "Show me jobs that pay at least $___" placeholder
+// shown on the driver Preferences screen. A PLACEHOLDER ONLY — never
+// written to a driver's settings unless the driver edits and applies it.
+// Admin-editable so ops can retune the suggestion without a redeploy.
+export const DRIVER_FEED_SUGGESTION_KEY = "DRIVER_FEED_SUGGESTION_SETTINGS";
+export const DEFAULT_DRIVER_FEED_SUGGESTION_MIN_PAYOUT = 30;
 
 /**
  * Fallback WhatsApp click-to-chat link — used when no admin has ever
@@ -897,6 +906,34 @@ export class AppSettingService extends AppSettingServiceBase {
         ? this.readStoredSocialLinks(row?.value)
         : { ...DEFAULT_SOCIAL_LINKS },
     };
+  }
+
+  /** Suggested payout minimum shown as a PLACEHOLDER on Preferences. */
+  async getDriverFeedSuggestionSettings(): Promise<DriverFeedSuggestionSettingsResponseDto> {
+    const row = await this.prisma.appSetting.findUnique({
+      where: { key: DRIVER_FEED_SUGGESTION_KEY },
+      select: { value: true },
+    });
+    const value = (row?.value ?? {}) as { suggestedMinPayout?: unknown };
+    const parsed = Number(value.suggestedMinPayout);
+    return {
+      suggestedMinPayout:
+        Number.isFinite(parsed) && parsed >= 1 && parsed <= 1000
+          ? parsed
+          : DEFAULT_DRIVER_FEED_SUGGESTION_MIN_PAYOUT,
+    };
+  }
+
+  async updateDriverFeedSuggestionSettings(
+    body: UpdateDriverFeedSuggestionSettingsBody
+  ): Promise<DriverFeedSuggestionSettingsResponseDto> {
+    const value = { suggestedMinPayout: Math.floor(Number(body.suggestedMinPayout)) };
+    await this.prisma.appSetting.upsert({
+      where: { key: DRIVER_FEED_SUGGESTION_KEY },
+      create: { key: DRIVER_FEED_SUGGESTION_KEY, value: value as any },
+      update: { value: value as any },
+    });
+    return this.getDriverFeedSuggestionSettings();
   }
 
   async updateWhatsappSupportSettings(

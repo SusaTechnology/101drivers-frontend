@@ -216,3 +216,19 @@ export function useAnalyticsBlockedSignups(
     refetchInterval: LIVE_REFRESH_MS,
   });
 }
+// ── Metrics retention (admin) ──────────────────────────────────────────
+// The rollup-and-purge keeps the NUMBERS forever while old raw rows of
+// the noisy types (page views, sign-ups, sign-ins) are deleted after the
+// admin-set window. DELIVERY_* rows are never purged.
+export function useAnalyticsRetentionStatus() {
+  return useDataQuery<{
+    retentionDays: number;
+    lastRunAt: string | null;
+    lastPurgedRows: number | null;
+    lastRolledUpDays: number | null;
+    rolledUpDaysStored: number;
+  }>({
+    apiEndPoint: `${API_BASE}/api/analytics/retention/status`,
+    queryKey: ["analytics", "retention", "status"],
+  });
+}

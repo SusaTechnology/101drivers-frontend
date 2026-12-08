@@ -4,6 +4,7 @@ import * as swagger from "@nestjs/swagger";
 
 import { AppSettingService } from "./appSetting.service";
 import {
+  DriverFeedSuggestionSettingsResponseDto,
   LandingPageSettingsResponseDto,
   ReferralProgramSettingsResponseDto,
   WhatsappSupportSettingsResponseDto,
@@ -59,6 +60,24 @@ export class AppSettingPublicController {
    * auth guard on this controller), following the same convention as
    * the landing-page and referral-program endpoints above.
    */
+  /**
+   * GET /api/appSettings/public/driver-feed-suggestion
+   *
+   * Suggested "Show me jobs that pay at least $___" placeholder for the
+   * driver Preferences screen (AB5). A suggestion only — it is never
+   * written to a driver's settings unless the driver edits and applies
+   * it. Public (no auth guard on this controller) like the endpoints
+   * above.
+   */
+  @common.Get("driver-feed-suggestion")
+  @swagger.ApiOperation({
+    summary: "Suggested payout minimum placeholder (admin-editable)",
+  })
+  @swagger.ApiOkResponse({ type: DriverFeedSuggestionSettingsResponseDto })
+  async getDriverFeedSuggestionSettings(): Promise<DriverFeedSuggestionSettingsResponseDto> {
+    return this.service.getDriverFeedSuggestionSettings();
+  }
+
   @common.Get("whatsapp-support")
   @swagger.ApiOperation({
     summary: "Public WhatsApp support link (admin-editable)",

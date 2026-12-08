@@ -30,6 +30,8 @@ import {
   UpdatePayoutSettingsBody,
   QuoteUsageLimitsResponseDto,
   UpdateQuoteUsageLimitsBody,
+  DriverFeedSuggestionSettingsResponseDto,
+  UpdateDriverFeedSuggestionSettingsBody,
 } from "./dto/appSetting.dto";
 
 @swagger.ApiTags("appSettings")
@@ -204,6 +206,36 @@ export class AppSettingController extends AppSettingControllerBase {
     // rotating the support link must never be reachable by other roles
     // (AppSetting update:any is granted broadly by the generated ACL).
     return this.service.updateWhatsappSupportSettings(body);
+  }
+
+  // ============================================================
+  // DRIVER FEED SUGGESTION (admin-only). The suggested "Show me jobs
+  // that pay at least $___" placeholder on the driver Preferences
+  // screen (AB5). Placeholder only — never auto-applied to drivers.
+  // ============================================================
+  @common.Get("driver-feed-suggestion")
+  @swagger.ApiOkResponse({ type: DriverFeedSuggestionSettingsResponseDto })
+  @nestAccessControl.UseRoles({
+    resource: "AppSetting",
+    action: "read",
+    possession: "any",
+  })
+  async getDriverFeedSuggestionSettings(): Promise<DriverFeedSuggestionSettingsResponseDto> {
+    return this.service.getDriverFeedSuggestionSettings();
+  }
+
+  @common.Put("driver-feed-suggestion")
+  @swagger.ApiOkResponse({ type: DriverFeedSuggestionSettingsResponseDto })
+  @common.UseGuards(AdminGuard)
+  @nestAccessControl.UseRoles({
+    resource: "AppSetting",
+    action: "update",
+    possession: "any",
+  })
+  async updateDriverFeedSuggestionSettings(
+    @common.Body() body: UpdateDriverFeedSuggestionSettingsBody
+  ): Promise<DriverFeedSuggestionSettingsResponseDto> {
+    return this.service.updateDriverFeedSuggestionSettings(body);
   }
 
   // ============================================================

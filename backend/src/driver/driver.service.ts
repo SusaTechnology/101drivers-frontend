@@ -240,6 +240,37 @@ export class DriverService extends DriverServiceBase {
     return trimmed.length > 0 ? trimmed : null;
   }
 
+  /**
+   * Applied pay-minimum change history for one driver — the compliance
+   * record that drivers set their own terms. Newest first. The driver
+   * themself and admins may read it.
+   */
+  async getPayoutPreferenceHistory(driverId: string, limit = 50) {
+    const rows = await this.prisma.driverPayoutPreferenceHistory.findMany({
+      where: { driverId },
+      orderBy: { createdAt: "desc" },
+      take: Math.min(Math.max(limit, 1), 200),
+    });
+    return { items: rows };
+  }
+
+  /**
+   * Sanitize a driver-set payout minimum: must be a non-negative number,
+   * capped at 10,000 — anything beyond is a typo, not a preference.
+   * undefined passes through (field not touched); null/nullish clears
+   * the filter.
+   */
+  private sanitizePayoutMinimum(
+    value: number | null | undefined
+  ): number | null | undefined {
+    if (value === undefined) return undefined;
+    if (value === null || (typeof value === "number" && !Number.isFinite(value))) {
+      return null;
+    }
+    const capped = Math.min(Number(value), 10000);
+    return Number.isFinite(capped) && capped >= 0 ? capped : null;
+  }
+
   private normalizeUpdateStringField(
     target: Record<string, any>,
     field: string
@@ -268,7 +299,14 @@ export class DriverService extends DriverServiceBase {
       where: { id: driverId },
       select: {
         id: true,
-        preferences: { select: { id: true } },
+        preferences: {
+          select: {
+            id: true,
+            minPayoutPerJob: true,
+            minPayoutPerMile: true,
+            maxTripDistanceMiles: true,
+          },
+        },
         alerts: { select: { id: true } },
         location: { select: { id: true } },
       },
@@ -327,7 +365,38 @@ export class DriverService extends DriverServiceBase {
             body.preferences.radiusMiles === undefined
               ? undefined
               : body.preferences.radiusMiles,
+          // ── AB5 driver-set pay minimums ──
+          // Sanitized: non-negative, capped at a sane maximum; null clears.
+          minPayoutPerJob: this.sanitizePayoutMinimum(body.preferences.minPayoutPerJob),
+          minPayoutPerMile: this.sanitizePayoutMinimum(body.preferences.minPayoutPerMile),
+          maxTripDistanceMiles: this.sanitizePayoutMinimum(body.preferences.maxTripDistanceMiles),
         };
+
+        // Change history: when any payout minimum actually changed (or was
+        // set for the first time / cleared), snapshot the new values. This
+        // is the compliance record that drivers set their own terms.
+        // Fields NOT sent (undefined) keep their stored value and never
+        // count as a change — other flows also save preferences.
+        const normalize = (
+          v: number | null | undefined,
+          stored: number | null | undefined
+        ): number | null => (v === undefined ? stored ?? null : v ?? null);
+        const nextMinJob = normalize(
+          prefData.minPayoutPerJob,
+          existing.preferences?.minPayoutPerJob
+        );
+        const nextMinMile = normalize(
+          prefData.minPayoutPerMile,
+          existing.preferences?.minPayoutPerMile
+        );
+        const nextMaxDistance = normalize(
+          prefData.maxTripDistanceMiles,
+          existing.preferences?.maxTripDistanceMiles
+        );
+        const payoutChanged =
+          nextMinJob !== (existing.preferences?.minPayoutPerJob ?? null) ||
+          nextMinMile !== (existing.preferences?.minPayoutPerMile ?? null) ||
+          nextMaxDistance !== (existing.preferences?.maxTripDistanceMiles ?? null);
 
         if (existing.preferences?.id) {
           await tx.driverPreference.update({
@@ -339,6 +408,17 @@ export class DriverService extends DriverServiceBase {
             data: {
               driver: { connect: { id: driverId } },
               ...prefData,
+            },
+          });
+        }
+
+        if (payoutChanged) {
+          await tx.driverPayoutPreferenceHistory.create({
+            data: {
+              driverId,
+              minPayoutPerJob: nextMinJob,
+              minPayoutPerMile: nextMinMile,
+              maxTripDistanceMiles: nextMaxDistance,
             },
           });
         }

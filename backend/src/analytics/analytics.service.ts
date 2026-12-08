@@ -1,4 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { Cron } from "@nestjs/schedule";
+import { Prisma } from "@prisma/client";
 
 import { PrismaService } from "../prisma/prisma.service";
 import { AppEventsService, APP_EVENT } from "../common/appEvents/appEvents.service";
@@ -60,6 +62,21 @@ const MS_PER_DAY = 24 * MS_PER_HOUR;
  *  (the ingest endpoint still rejects anything but PAGE_VIEW, so a client
  *  cannot forge visit counts). */
 const SESSION_GAP_SECONDS = 30 * 60;
+
+// ── Metrics retention ────────────────────────────────────────────────────
+// Old raw rows of the NOISY event types are deleted after a retention
+// window (admin-editable). Before deleting, their per-day aggregates AND
+// sessionized visit counts are rolled up into AnalyticsEventRollup, and
+// every dashboard read merges those rollups back in — so the NUMBERS
+// (page views, sign-ups, sign-ins, visits) are preserved forever while
+// the raw rows shrink the table.
+// DELIVERY_* rows are NEVER purged (they are the business record).
+const METRICS_RETENTION_KEY = "metricsRetentionSettings";
+const METRICS_RETENTION_PURGE_TYPES = ["PAGE_VIEW", "SIGNUP", "LOGIN"];
+const DEFAULT_METRICS_RETENTION_DAYS = 180;
+// Advisory lock id — serializes the purge across pods so two concurrent
+// runs can never roll up the same rows twice.
+const METRICS_PURGE_LOCK_ID = 918273645;
 
 export interface TimeseriesBucket {
   /** ISO timestamp of the bucket start (UTC). */
@@ -190,6 +207,22 @@ export class AnalyticsService {
       const key = new Date(row.bucket).toISOString();
       if (!counts.has(key)) counts.set(key, new Map());
       counts.get(key)!.set(row.type, Number(row.count));
+    }
+    // Merge the retention rollups for purged days (day + month buckets —
+    // a rollup day is a complete day, so day-aligned buckets stay exact).
+    if (interval !== "hour") {
+      const rollupFrom = truncateToInterval(from, "day");
+      const rollupTo = truncateToInterval(to, "day");
+      const rollupRows = await this.prisma.analyticsEventRollup.findMany({
+        where: { day: { gte: rollupFrom, lt: rollupTo } },
+        select: { day: true, type: true, events: true },
+      });
+      for (const row of rollupRows) {
+        const key = truncateToInterval(row.day, interval).toISOString();
+        if (!counts.has(key)) counts.set(key, new Map());
+        const perType = counts.get(key)!;
+        perType.set(row.type, (perType.get(row.type) ?? 0) + Number(row.events));
+      }
     }
     const visitCounts = visits instanceof Map ? visits : new Map<string, number>();
 
@@ -459,7 +492,13 @@ export class AnalyticsService {
     return { rows, total, page, pageSize };
   }
 
-  /** Totals per type in [from, to) — one grouped query. */
+  /**
+   * Totals per type in [from, to) — live rows PLUS the retention rollups
+   * for the days whose raw rows were already purged. Day-aligned windows
+   * are exact; a mid-day boundary can shift at most one partial day
+   * between live and rollup (documented approximation, same on both
+   * sides of every period-over-period comparison).
+   */
   private async countByType(from: Date, to: Date): Promise<Record<string, number>> {
     const rows = await this.prisma.analyticsEvent.groupBy({
       by: ["type"],
@@ -468,6 +507,17 @@ export class AnalyticsService {
     });
     const out: Record<string, number> = {};
     for (const row of rows) out[row.type] = Number(row._count._all);
+
+    const rollupFrom = truncateToInterval(from, "day");
+    const rollupTo = truncateToInterval(to, "day");
+    const rollupRows = await this.prisma.analyticsEventRollup.groupBy({
+      by: ["type"],
+      where: { day: { gte: rollupFrom, lt: rollupTo } },
+      _sum: { events: true },
+    });
+    for (const row of rollupRows) {
+      out[row.type] = (out[row.type] ?? 0) + Number(row._sum.events ?? 0);
+    }
     return out;
   }
 
@@ -509,7 +559,14 @@ export class AnalyticsService {
             AND "sessionId" IS NULL)
       )::bigint AS count
     `;
-    return Number(rows[0]?.count ?? 0);
+    // Add the sessionized visits already rolled up for purged days.
+    const rollupFrom = truncateToInterval(from, "day");
+    const rollupTo = truncateToInterval(to, "day");
+    const rolled = await this.prisma.analyticsEventRollup.aggregate({
+      where: { type: "PAGE_VIEW", day: { gte: rollupFrom, lt: rollupTo } },
+      _sum: { visits: true },
+    });
+    return Number(rows[0]?.count ?? 0) + Number(rolled._sum.visits ?? 0);
   }
 
   /**
@@ -560,7 +617,229 @@ export class AnalyticsService {
     for (const row of rows) {
       map.set(new Date(row.bucket).toISOString(), Number(row.count));
     }
+    // Merge the rolled-up visits for purged days (day + month buckets —
+    // hour granularity below the retention cutoff is not reconstructable
+    // from a per-day rollup, and hour views only look back a day or two).
+    if (interval !== "hour") {
+      const rollupFrom = truncateToInterval(from, "day");
+      const rollupTo = truncateToInterval(to, "day");
+      const rollupRows = await this.prisma.analyticsEventRollup.findMany({
+        where: { type: "PAGE_VIEW", day: { gte: rollupFrom, lt: rollupTo } },
+        select: { day: true, visits: true },
+      });
+      for (const row of rollupRows) {
+        const key = truncateToInterval(row.day, interval).toISOString();
+        map.set(key, (map.get(key) ?? 0) + Number(row.visits ?? 0));
+      }
+    }
     return map;
+  }
+
+  // ── Retention: roll up + purge ───────────────────────────────────────
+
+  /** Admin-editable retention window + last-run stats (appSetting row). */
+  async getMetricsRetention(): Promise<{
+    retentionDays: number;
+    lastRunAt: string | null;
+    lastPurgedRows: number | null;
+    lastRolledUpDays: number | null;
+  }> {
+    const row = await this.prisma.appSetting.findUnique({
+      where: { key: METRICS_RETENTION_KEY },
+      select: { value: true },
+    });
+    const value = (row?.value ?? {}) as Record<string, unknown>;
+    const parsed = Number(value.retentionDays);
+    const retentionDays =
+      Number.isFinite(parsed) && parsed >= 30
+        ? Math.min(Math.floor(parsed), 3650)
+        : DEFAULT_METRICS_RETENTION_DAYS;
+    return {
+      retentionDays,
+      lastRunAt: typeof value.lastRunAt === "string" ? value.lastRunAt : null,
+      lastPurgedRows:
+        typeof value.lastPurgedRows === "number" ? value.lastPurgedRows : null,
+      lastRolledUpDays:
+        typeof value.lastRolledUpDays === "number" ? value.lastRolledUpDays : null,
+    };
+  }
+
+  /** Persist the retention window (clamped 30–3650 days). */
+  async setMetricsRetentionDays(days: number): Promise<void> {
+    const clamped = Math.min(Math.max(Math.floor(days), 30), 3650);
+    const current = await this.prisma.appSetting.findUnique({
+      where: { key: METRICS_RETENTION_KEY },
+      select: { value: true },
+    });
+    const value = {
+      ...((current?.value ?? {}) as Record<string, unknown>),
+      retentionDays: clamped,
+    };
+    await this.prisma.appSetting.upsert({
+      where: { key: METRICS_RETENTION_KEY },
+      create: { key: METRICS_RETENTION_KEY, value: value as any },
+      update: { value: value as any },
+    });
+  }
+
+  /**
+   * Roll up every purgable row older than the cutoff into per-day
+   * aggregates (event counts + sessionized visits), then delete them.
+   *
+   * The cutoff is DAY-ALIGNED (start of today minus retention days): only
+   * whole completed days are rolled up and purged, so the day/month
+   * dashboard series stay exact — a rollup day is a complete day.
+   * DELIVERY_* rows are never touched. Runs inside one advisory-locked
+   * transaction so concurrent pods cannot double-roll-up.
+   */
+  async purgeOldRows(retentionDaysOverride?: number): Promise<{
+    retentionDays: number;
+    cutoff: string;
+    rolledUpDays: number;
+    rolledUpEvents: number;
+    deletedRows: number;
+  }> {
+    const retention =
+      retentionDaysOverride ?? (await this.getMetricsRetention()).retentionDays;
+    const days = Math.min(Math.max(Math.floor(retentionDaysOverride ?? retention), 30), 3650);
+    const startOfTodayUtc = truncateToInterval(new Date(), "day");
+    const cutoff = new Date(startOfTodayUtc.getTime() - days * MS_PER_DAY);
+
+    const stats = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${METRICS_PURGE_LOCK_ID}::bigint)`;
+
+      // 1. Per-day event counts per type for everything being purged.
+      const eventRows = await tx.$queryRaw<
+        { day: Date; type: string; count: bigint }[]
+      >`
+        SELECT date_trunc('day', "occurredAt") AS day,
+               "type",
+               COUNT(*)::bigint AS count
+        FROM "AnalyticsEvent"
+        WHERE "occurredAt" < ${cutoff}
+          AND "type" IN (${Prisma.join(METRICS_RETENTION_PURGE_TYPES)})
+        GROUP BY 1, 2
+      `;
+
+      let rolledUpEvents = 0;
+      for (const row of eventRows) {
+        const day = truncateToInterval(row.day, "day");
+        const count = Number(row.count);
+        rolledUpEvents += count;
+        await tx.analyticsEventRollup.upsert({
+          where: { day_type: { day, type: row.type } },
+          create: { day, type: row.type, events: count },
+          update: { events: { increment: count } },
+        });
+      }
+
+      // 2. Sessionized visits per purged PAGE_VIEW day (same 30-minute
+      //    gap rule the live queries use, restricted to rows being purged).
+      const visitRows = await tx.$queryRaw<{ day: Date; count: bigint }[]>`
+        WITH pv AS (
+          SELECT "sessionId", "occurredAt",
+                 LAG("occurredAt") OVER (
+                   PARTITION BY "sessionId" ORDER BY "occurredAt"
+                 ) AS "prevAt"
+          FROM "AnalyticsEvent"
+          WHERE "type" = 'PAGE_VIEW'
+            AND "occurredAt" < ${cutoff}
+            AND "sessionId" IS NOT NULL
+        ),
+        started AS (
+          SELECT date_trunc('day', "occurredAt") AS day, COUNT(*)::bigint AS c
+          FROM pv
+          WHERE "prevAt" IS NULL
+             OR EXTRACT(EPOCH FROM ("occurredAt" - "prevAt")) > ${SESSION_GAP_SECONDS}::int
+          GROUP BY 1
+        ),
+        anon AS (
+          SELECT date_trunc('day', "occurredAt") AS day, COUNT(*)::bigint AS c
+          FROM "AnalyticsEvent"
+          WHERE "type" = 'PAGE_VIEW'
+            AND "occurredAt" < ${cutoff}
+            AND "sessionId" IS NULL
+          GROUP BY 1
+        )
+        SELECT day, SUM(c)::bigint AS count
+        FROM (SELECT day, c FROM started UNION ALL SELECT day, c FROM anon) s
+        GROUP BY day
+      `;
+      for (const row of visitRows) {
+        const day = truncateToInterval(row.day, "day");
+        // The events upsert above already created this row (every visit
+        // comes from at least one page view).
+        await tx.analyticsEventRollup.update({
+          where: { day_type: { day, type: "PAGE_VIEW" } },
+          data: { visits: { increment: Number(row.count) } },
+        });
+      }
+
+      // 3. Delete the raw rows — page views, sign-ups, sign-ins only.
+      const deleted = await tx.analyticsEvent.deleteMany({
+        where: {
+          occurredAt: { lt: cutoff },
+          type: { in: METRICS_RETENTION_PURGE_TYPES },
+        },
+      });
+      return {
+        rolledUpDays: eventRows.length,
+        rolledUpEvents,
+        deletedRows: deleted.count,
+      };
+    });
+
+    // Record the run stats next to the retention window.
+    const current = await this.prisma.appSetting.findUnique({
+      where: { key: METRICS_RETENTION_KEY },
+      select: { value: true },
+    });
+    const value = {
+      ...((current?.value ?? {}) as Record<string, unknown>),
+      retentionDays: days,
+      lastRunAt: new Date().toISOString(),
+      lastPurgedRows: stats.deletedRows,
+      lastRolledUpDays: stats.rolledUpDays,
+    };
+    await this.prisma.appSetting.upsert({
+      where: { key: METRICS_RETENTION_KEY },
+      create: { key: METRICS_RETENTION_KEY, value: value as any },
+      update: { value: value as any },
+    });
+
+    this.logger.log(
+      `Metrics retention: rolled up ${stats.rolledUpEvents} events across ${stats.rolledUpDays} day/type rows, deleted ${stats.deletedRows} raw rows older than ${cutoff.toISOString()} (${days}d retention)`
+    );
+    return {
+      retentionDays: days,
+      cutoff: cutoff.toISOString(),
+      ...stats,
+    };
+  }
+
+  /** Daily purge at 03:30 UTC — cheap when there is nothing to purge. */
+  @Cron("0 30 3 * * *")
+  async scheduledRetentionPurge(): Promise<void> {
+    try {
+      await this.purgeOldRows();
+    } catch (err: any) {
+      this.logger.warn(
+        `Scheduled metrics retention purge failed: ${err?.message ?? String(err)}`
+      );
+    }
+  }
+
+  /** Admin status readout: window + last run + rollup size. */
+  async getRetentionStatus(): Promise<{
+    retentionDays: number;
+    lastRunAt: string | null;
+    lastPurgedRows: number | null;
+    lastRolledUpDays: number | null;
+    rolledUpDaysStored: number;
+  }> {
+    const retention = await this.getMetricsRetention();
+    const rolledUpDaysStored = await this.prisma.analyticsEventRollup.count();
+    return { ...retention, rolledUpDaysStored };
   }
 }
 

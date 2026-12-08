@@ -77,11 +77,28 @@ export type DriverFeedItem = {
   stackingDetails: StackingDetails | null;
   /** If true, pickup is outside the driver's preferred radius filter. */
   outsidePreferredRadius: boolean;
+  /**
+   * AB5: true when the job falls below the driver's OWN pay minimums
+   * (min payout per job / per mile / max trip distance) or beyond their
+   * max trip distance. The job is still returned — the UI groups it
+   * under the "N jobs hidden by your setting" banner; the driver can
+   * view and book it any time. Never enforced server-side beyond the
+   * flag: no auto-filtering, no removal from the feed.
+   */
+  hiddenByPrefs: boolean;
 };
 
 export type DriverJobFeedResult = {
   items: DriverFeedItem[];
   nextCursor: string | null;
+  /** Items with hiddenByPrefs — drives the "N jobs hidden" banner. */
+  hiddenCount: number;
+  /** Echo of the driver's applied pay minimums (null = no filter set). */
+  activePayoutPrefs: {
+    minPayoutPerJob: number | null;
+    minPayoutPerMile: number | null;
+    maxTripDistanceMiles: number | null;
+  };
 };
 
 @Injectable()
@@ -125,6 +142,9 @@ async getDriverJobFeed(input: {
         select: {
           radiusMiles: true,
           city: true,
+          minPayoutPerJob: true,
+          minPayoutPerMile: true,
+          maxTripDistanceMiles: true,
         },
       },
       districts: {
@@ -160,7 +180,16 @@ async getDriverJobFeed(input: {
 
   // Relaxed: allow PENDING drivers to browse gigs (they just can't book until approved)
   if (driver.status === EnumDriverStatus.SUSPENDED) {
-    return { items: [], nextCursor: null };
+    return {
+      items: [],
+      nextCursor: null,
+      hiddenCount: 0,
+      activePayoutPrefs: {
+        minPayoutPerJob: driver.preferences?.minPayoutPerJob ?? null,
+        minPayoutPerMile: driver.preferences?.minPayoutPerMile ?? null,
+        maxTripDistanceMiles: driver.preferences?.maxTripDistanceMiles ?? null,
+      },
+    };
   }
 
   // Removed: alerts.enabled gate — was silently hiding all gigs for many drivers
@@ -826,6 +855,11 @@ async getDriverJobFeed(input: {
         stackingBlocked: stackingBlockedReason,
         stackingDetails,
         outsidePreferredRadius: matchReasons.includes("outside-radius"),
+        hiddenByPrefs: DriverJobFeedService.isBelowPayoutPrefs(
+          driver.preferences ?? null,
+          payoutPreviewAmount,
+          delivery.quote?.distanceMiles ?? null
+        ),
       };
 
       return item;
@@ -880,8 +914,55 @@ async getDriverJobFeed(input: {
   return {
     items,
     nextCursor,
+    hiddenCount: items.filter((item) => item.hiddenByPrefs).length,
+    activePayoutPrefs: {
+      minPayoutPerJob: driver.preferences?.minPayoutPerJob ?? null,
+      minPayoutPerMile: driver.preferences?.minPayoutPerMile ?? null,
+      maxTripDistanceMiles: driver.preferences?.maxTripDistanceMiles ?? null,
+    },
   };
 }
+
+  /**
+   * AB5 pay-minimum evaluation — pure function so the rule is identical
+   * everywhere: a job is "hidden" when the driver's OWN applied minimums
+   * say so. Null payout/distance can never hide a job (nothing to judge).
+   */
+  static isBelowPayoutPrefs(
+    prefs: {
+      minPayoutPerJob: number | null;
+      minPayoutPerMile: number | null;
+      maxTripDistanceMiles: number | null;
+    } | null | undefined,
+    payout: number | null,
+    distanceMiles: number | null
+  ): boolean {
+    if (!prefs) return false;
+    if (
+      prefs.minPayoutPerJob != null &&
+      payout != null &&
+      payout < prefs.minPayoutPerJob
+    ) {
+      return true;
+    }
+    if (
+      prefs.minPayoutPerMile != null &&
+      payout != null &&
+      distanceMiles != null &&
+      distanceMiles > 0 &&
+      payout / distanceMiles < prefs.minPayoutPerMile
+    ) {
+      return true;
+    }
+    if (
+      prefs.maxTripDistanceMiles != null &&
+      distanceMiles != null &&
+      distanceMiles > prefs.maxTripDistanceMiles
+    ) {
+      return true;
+    }
+    return false;
+  }
 
   async getDriverJobDetail(input: {
     driverId: string;
@@ -1007,6 +1088,7 @@ async getDriverJobFeed(input: {
       stackingBlocked: null,
       stackingDetails: null,
       outsidePreferredRadius: false,
+      hiddenByPrefs: false,
     };
   }
 

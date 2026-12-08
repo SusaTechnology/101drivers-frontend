@@ -71,6 +71,7 @@ import {
   Funnel,
   LocateFixed,
   Loader2,
+  EyeOff,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -229,6 +230,8 @@ interface JobItem {
   lng: number
   dropoffLat: number | null
   dropoffLng: number | null
+  /** AB5: falls below the driver's own pay minimums (grouped, not removed). */
+  hiddenByPrefs: boolean
 }
 
 export default function DriverMapPage() {
@@ -457,6 +460,7 @@ export default function DriverMapPage() {
       pickupWindowEndFull: item.pickupWindowEnd || '',
       etaMinutes: item.etaMinutes || null,
       isUrgent: item.isUrgent || false,
+      hiddenByPrefs: item.hiddenByPrefs || false,
       stackingBlocked: item.stackingBlocked || null,
       lat: item.pickupLat && item.pickupLng ? item.pickupLat : mockPickupLocations[index % mockPickupLocations.length].lat,
       lng: item.pickupLat && item.pickupLng ? item.pickupLng : mockPickupLocations[index % mockPickupLocations.length].lng,
@@ -464,6 +468,33 @@ export default function DriverMapPage() {
       dropoffLng: item.dropoffLng || null,
     })) || []
   }, [deliveriesData])
+
+  // ── AB5 hidden jobs ──
+  // The driver's own pay minimums (applied in Preferences) mark jobs below
+  // them. Hidden jobs stay IN the data — they're grouped under the banner
+  // and shown again on tap. The reveal persists for the browser session
+  // (sessionStorage) and can be hidden back at any time.
+  const [hiddenRevealed, setHiddenRevealed] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem(`hiddenJobsRevealed:${driverId}`) === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleHiddenRevealed = (next: boolean) => {
+    setHiddenRevealed(next)
+    try {
+      window.sessionStorage.setItem(`hiddenJobsRevealed:${driverId}`, next ? '1' : '0')
+    } catch {
+      // sessionStorage unavailable — in-memory only
+    }
+  }
+  const hiddenJobsCount = useMemo(() => jobs.filter((j) => j.hiddenByPrefs).length, [jobs])
+  const visibleJobs = useMemo(
+    () => (hiddenRevealed ? jobs : jobs.filter((j) => !j.hiddenByPrefs)),
+    [jobs, hiddenRevealed]
+  )
+  const activePayoutPrefs = deliveriesData?.activePayoutPrefs ?? null
 
   // Map marker icons
   const driverDotIcon = useMemo(() => {
@@ -487,11 +518,11 @@ export default function DriverMapPage() {
   const clusterIcon = useMemo(() => {
     if (!isLoaded || typeof google === 'undefined') return null
     return {
-      url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50" width="50" height="50"><circle cx="25" cy="25" r="22" fill="#15803d" stroke="white" stroke-width="3"/><text x="25" y="31" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="16" font-weight="bold">${jobs.length}</text></svg>`),
+      url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50" width="50" height="50"><circle cx="25" cy="25" r="22" fill="#15803d" stroke="white" stroke-width="3"/><text x="25" y="31" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="16" font-weight="bold">${visibleJobs.length}</text></svg>`),
       scaledSize: new google.maps.Size(50, 50),
       anchor: new google.maps.Point(25, 25),
     }
-  }, [isLoaded, jobs.length])
+  }, [isLoaded, visibleJobs.length])
 
   const mapOptions = useMemo(() => ({
     fullscreenControl: false,
@@ -595,6 +626,38 @@ export default function DriverMapPage() {
         </div>
       </header>
 
+      {/* ── AB5 hidden jobs banner ── */}
+      {hiddenJobsCount > 0 && (
+        <div className="px-4 sm:px-6 lg:px-8 pt-3">
+          {!hiddenRevealed ? (
+            <button
+              type="button"
+              onClick={() => toggleHiddenRevealed(true)}
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition text-sm font-bold text-slate-700 dark:text-slate-300"
+            >
+              <EyeOff className="w-4 h-4 text-slate-400" />
+              {hiddenJobsCount} job{hiddenJobsCount === 1 ? '' : 's'} hidden by your setting
+              {activePayoutPrefs?.minPayoutPerJob != null
+                ? ` (min $${activePayoutPrefs.minPayoutPerJob}${activePayoutPrefs.minPayoutPerMile != null ? ` / $${activePayoutPrefs.minPayoutPerMile} per mile` : ''})`
+                : ''} — tap to see them
+            </button>
+          ) : (
+            <div className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-lime-200 dark:border-lime-900/40 bg-lime-50 dark:bg-lime-900/10">
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                Showing {hiddenJobsCount} job{hiddenJobsCount === 1 ? '' : 's'} hidden by your setting
+              </p>
+              <button
+                type="button"
+                onClick={() => toggleHiddenRevealed(false)}
+                className="text-sm font-bold text-lime-600 dark:text-lime-400 hover:underline shrink-0"
+              >
+                Hide them back
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Map Content */}
       <div className="flex-1 min-h-0 relative">
         {isLoaded ? (
@@ -609,15 +672,15 @@ export default function DriverMapPage() {
               {driverLocation && (
                 <Marker position={driverLocation} icon={driverDotIcon} />
               )}
-              {!driverLocation && jobs.length > 8 && (
+              {!driverLocation && visibleJobs.length > 8 && (
                 <Marker
                   position={{ lat: 34.0, lng: -118.3 }}
                   icon={clusterIcon}
-                  onClick={() => toast.info(`${jobs.length} jobs in this area`)}
+                  onClick={() => toast.info(`${visibleJobs.length} jobs in this area`)}
                 />
               )}
               {pickupZones.length > 0 && <PickupZoneOverlay zones={pickupZones} />}
-              {jobs.filter((job) => !job.stackingBlocked).map((job) => (
+              {visibleJobs.filter((job) => !job.stackingBlocked).map((job) => (
                 <Marker
                   key={job.id}
                   position={{ lat: job.lat, lng: job.lng }}

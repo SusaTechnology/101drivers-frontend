@@ -1088,6 +1088,31 @@ model DriverPreference {
   id          String   @id @default(cuid())
   radiusMiles Float?
   updatedAt   DateTime @updatedAt
+
+  // ── AB5 driver-set pay minimums (driver decides what work is worth it) ──
+  // All three are OPTIONAL: null = no filtering, the driver sees everything.
+  // They are only set when the driver explicitly applies them in
+  // Preferences — never prefilled, never enforced from a placeholder.
+  // "Show me jobs that pay at least $X" (per job).
+  minPayoutPerJob      Float?
+  // "…and at least $Y per mile" (payout ÷ trip distance).
+  minPayoutPerMile     Float?
+  // Optional "More filters": skip longer trips.
+  maxTripDistanceMiles Float?
+}
+
+// Change history for the payout minimums above — one row per applied
+// change (date + the values that took effect). This is the compliance
+// record that shows each driver sets their own terms; visible to admins.
+model DriverPayoutPreferenceHistory {
+  createdAt            DateTime @default(now())
+  id                   String   @id @default(cuid())
+  driverId             String
+  minPayoutPerJob      Float?
+  minPayoutPerMile     Float?
+  maxTripDistanceMiles Float?
+
+  @@index([driverId, createdAt])
 }
 
 model ServiceDistrict {
@@ -2309,6 +2334,27 @@ model AnalyticsEvent {
   @@index([type, occurredAt, sessionId])
   @@index([occurredAt])
   @@index([userId])
+}
+
+// ── Metrics retention rollup ───────────────────────────────────────────
+// Preserves the NUMBERS after raw rows are purged by the retention job.
+// One row per (UTC day, event type): `events` is the count of purged
+// AnalyticsEvent rows for that day, `visits` the sessionized visit count
+// for PAGE_VIEW days. Dashboard reads merge these with the live rows so
+// page-view / sign-up / sign-in totals stay complete forever.
+// DELIVERY_* rows are NEVER purged and never need a rollup.
+model AnalyticsEventRollup {
+  createdAt DateTime @default(now())
+  day       DateTime @db.Date
+  events    Int      @default(0)
+  id        String   @id @default(cuid())
+  type      String
+  updatedAt DateTime @updatedAt
+  // Sessionized visits (30-minute gap rule) for PAGE_VIEW days only.
+  visits    Int?
+
+  @@unique([day, type])
+  @@index([type, day])
 }
 
 // ── Mobile-only signup spam radar ──────────────────────────────────────

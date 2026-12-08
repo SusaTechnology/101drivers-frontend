@@ -29,6 +29,7 @@ import {
   Camera,
   CreditCard,
   ArrowRight as ArrowForward,
+  DollarSign,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -94,6 +95,13 @@ const preferencesSchema = z.object({
   homeBaseLng: z.number().optional(),
   homeBaseCity: z.string().optional(),
   homeBaseState: z.string().optional(),
+
+  // ── AB5 pay minimums (job feed) ── strings in the form; parsed and
+  // validated in onSubmit (negative/NaN values are rejected there).
+  // Placeholder-only until the driver applies the form — then stored.
+  minPayoutPerJob: z.string().optional(),
+  minPayoutPerMile: z.string().optional(),
+  maxTripDistanceMiles: z.string().optional(),
 
   // Alerts
   alertEnabled: z.boolean().default(true),
@@ -183,6 +191,8 @@ export default function DriverPreferencesPage() {
 
   // Track whether the driver has manually set a location (via map click, geocode, or toggle)
   const [locationManuallySet, setLocationManuallySet] = useState(false)
+  // AB5 pay-minimum "More filters" expander
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
 
   // Locating state for toggle feedback
   const [locating, setLocating] = useState(false)
@@ -206,6 +216,15 @@ export default function DriverPreferencesPage() {
     noFilter: true,
     enabled: !!driver?.profileId,
   })
+
+  // Suggested starting point for the pay-minimum field (admin-editable).
+  // A PLACEHOLDER ONLY — never written to the driver's settings unless
+  // the driver edits the field and applies the form.
+  const { data: feedSuggestion } = useDataQuery<{ suggestedMinPayout: number }>({
+    apiEndPoint: `${import.meta.env.VITE_API_URL}/api/appSettings/public/driver-feed-suggestion`,
+    noFilter: true,
+  })
+  const suggestedMinPayout = feedSuggestion?.suggestedMinPayout ?? 30
 
   // Single mutation for PATCH /drivers/{driverId}/profile
   const updateProfile = usePatch(
@@ -250,6 +269,9 @@ export default function DriverPreferencesPage() {
       homeBaseLng: undefined,
       homeBaseCity: '',
       homeBaseState: '',
+      minPayoutPerJob: '',
+      minPayoutPerMile: '',
+      maxTripDistanceMiles: '',
       alertEnabled: true,
       emailEnabled: true,
       smsEnabled: false,
@@ -280,6 +302,18 @@ export default function DriverPreferencesPage() {
         homeBaseLng: driverProfile.location?.homeBaseLng ?? undefined,
         homeBaseCity: driverProfile.location?.homeBaseCity || '',
         homeBaseState: driverProfile.location?.homeBaseState || '',
+        minPayoutPerJob:
+          driverProfile.preferences?.minPayoutPerJob != null
+            ? String(driverProfile.preferences.minPayoutPerJob)
+            : '',
+        minPayoutPerMile:
+          driverProfile.preferences?.minPayoutPerMile != null
+            ? String(driverProfile.preferences.minPayoutPerMile)
+            : '',
+        maxTripDistanceMiles:
+          driverProfile.preferences?.maxTripDistanceMiles != null
+            ? String(driverProfile.preferences.maxTripDistanceMiles)
+            : '',
         alertEnabled: driverProfile.alerts?.enabled ?? true,
         emailEnabled: driverProfile.alerts?.emailEnabled ?? true,
         smsEnabled: driverProfile.alerts?.smsEnabled ?? false,
@@ -524,6 +558,19 @@ export default function DriverPreferencesPage() {
       return
     }
 
+    // AB5 pay minimums — reject typos before anything reaches the API.
+    for (const [field, label] of [
+      ['minPayoutPerJob', 'minimum per job'],
+      ['minPayoutPerMile', 'minimum per mile'],
+      ['maxTripDistanceMiles', 'maximum trip distance'],
+    ] as const) {
+      const raw = data[field]
+      if (raw && (isNaN(parseFloat(raw)) || parseFloat(raw) < 0)) {
+        toast.error(`Enter a valid non-negative number for the ${label}`)
+        return
+      }
+    }
+
     // Only include location in payload if the driver manually set it
     const locationPayload = locationManuallySet
       ? {
@@ -548,6 +595,18 @@ export default function DriverPreferencesPage() {
         // before while residentialZip is now the source of truth.
         city: data.primaryZip || undefined,
         radiusMiles: data.radius ? parseFloat(data.radius) : null,
+        // ── AB5 pay minimums ── nothing is stored until THIS handler
+        // runs (the driver applies the form). Empty field = clear the
+        // filter (null); a number = apply it.
+        minPayoutPerJob: data.minPayoutPerJob
+          ? parseFloat(data.minPayoutPerJob)
+          : null,
+        minPayoutPerMile: data.minPayoutPerMile
+          ? parseFloat(data.minPayoutPerMile)
+          : null,
+        maxTripDistanceMiles: data.maxTripDistanceMiles
+          ? parseFloat(data.maxTripDistanceMiles)
+          : null,
       },
       alerts: {
         enabled: data.alertEnabled,
@@ -1014,6 +1073,107 @@ export default function DriverPreferencesPage() {
             the card. The form field defaults to [] and the submit payload
             still sends serviceDistrictIds, so existing saved districts are
             preserved on Save. */}
+
+        {/* ── AB5: Job feed pay minimums ── */}
+        <Card className="border-slate-200 dark:border-slate-800 shadow-lg">
+          <CardContent className="p-6 sm:p-7 space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-lime-100 dark:bg-lime-900/20 flex items-center justify-center shrink-0">
+                <DollarSign className="h-5 w-5 text-lime-600 dark:text-lime-400" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Job feed minimums
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  You decide what work is worth it. Nothing is applied until you
+                  save this form.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="minPayoutPerJob" className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                Show me jobs that pay at least
+              </Label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400 font-bold">$</span>
+                <Input
+                  id="minPayoutPerJob"
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  placeholder={`e.g. ${suggestedMinPayout}`}
+                  className="pl-8"
+                  {...form.register('minPayoutPerJob')}
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                This is a suggestion. Set any amount you like and change it any
+                time. A lower number shows you more jobs.
+              </p>
+            </div>
+
+            {/* More filters */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setMoreFiltersOpen(!moreFiltersOpen)}
+                className="text-xs font-bold text-lime-600 dark:text-lime-400 hover:underline flex items-center gap-1"
+              >
+                {moreFiltersOpen ? '− Less filters' : '+ More filters'}
+              </button>
+              {moreFiltersOpen && (
+                <div className="mt-3 space-y-4 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="minPayoutPerMile" className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                      Minimum per mile
+                    </Label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400 font-bold">$</span>
+                      <Input
+                        id="minPayoutPerMile"
+                        type="number"
+                        min="0"
+                        step="0.25"
+                        inputMode="decimal"
+                        placeholder="e.g. 2.50"
+                        className="pl-8"
+                        {...form.register('minPayoutPerMile')}
+                      />
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Jobs whose payout per mile (payout ÷ trip distance) is
+                      below this are grouped under your hidden-jobs list.
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="maxTripDistanceMiles" className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                      Maximum trip distance
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        id="maxTripDistanceMiles"
+                        type="number"
+                        min="0"
+                        step="5"
+                        inputMode="numeric"
+                        placeholder="e.g. 50"
+                        className="pr-12"
+                        {...form.register('maxTripDistanceMiles')}
+                      />
+                      <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400 font-bold">mi</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Skip longer trips. Leave empty to see everything.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Alert Preferences */}
         <Card className="border-slate-200 dark:border-slate-800 shadow-lg">

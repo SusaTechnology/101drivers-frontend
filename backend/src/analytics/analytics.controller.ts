@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Patch,
   Body,
   Controller,
   ForbiddenException,
@@ -153,6 +154,38 @@ export class AnalyticsController {
       page: page ? Number(page) : null,
       pageSize: pageSize ? Number(pageSize) : null,
     });
+  }
+
+  // ── Metrics retention (admin) ────────────────────────────────────────
+
+  /** Retention window + last purge run + rollup size. */
+  @Get("retention/status")
+  async retentionStatus(@Req() request: Request): Promise<any> {
+    this.assertAdmin(request);
+    return this.analytics.getRetentionStatus();
+  }
+
+  /** Run the roll-up-and-purge now (idempotent, advisory-locked). */
+  @Patch("retention/run")
+  async retentionRun(@Req() request: Request): Promise<any> {
+    this.assertAdmin(request);
+    const stats = await this.analytics.purgeOldRows();
+    return { ok: true, ...stats };
+  }
+
+  /** Set the retention window (30–3650 days). */
+  @Patch("retention/days")
+  async retentionDays(
+    @Req() request: Request,
+    @Body("retentionDays") retentionDays?: number
+  ): Promise<any> {
+    this.assertAdmin(request);
+    const days = Number(retentionDays);
+    if (!Number.isFinite(days) || days < 30 || days > 3650) {
+      throw new BadRequestException("retentionDays must be between 30 and 3650");
+    }
+    await this.analytics.setMetricsRetentionDays(days);
+    return { ok: true, ...(await this.analytics.getRetentionStatus()) };
   }
 
   /**

@@ -700,6 +700,21 @@ export default function AdminUserDetailPage({ userId }: AdminUserDetailPageProps
   // auto-correct; the fix happens on the driver side (Driver Wallet →
   // "Update bank account or details" → Stripe hosted portal).
   const driverIdForStripe = user?.driver?.id;
+  // AB5: applied pay-minimum change history (driver themself or admin).
+  const { data: payoutHistory } = useDataQuery<{
+    items: Array<{
+      id: string
+      minPayoutPerJob: number | null
+      minPayoutPerMile: number | null
+      maxTripDistanceMiles: number | null
+      createdAt: string
+    }>
+  }>({
+    apiEndPoint: `${import.meta.env.VITE_API_URL}/api/drivers/${user?.driver?.id}/payout-preference-history`,
+    noFilter: true,
+    enabled: !!user?.driver?.id,
+  })
+
   const { data: driverConnectStatus } = useDataQuery<{
     setupComplete: boolean;
     needsOnboarding: boolean;
@@ -2579,6 +2594,56 @@ export default function AdminUserDetailPage({ userId }: AdminUserDetailPageProps
                                 {user.driver.preferences.radiusMiles && (
                                   <span>Radius: {user.driver.preferences.radiusMiles} miles</span>
                                 )}
+                              </div>
+                              {(user.driver.preferences.minPayoutPerJob != null ||
+                                user.driver.preferences.minPayoutPerMile != null ||
+                                user.driver.preferences.maxTripDistanceMiles != null) && (
+                                <div className="text-sm mt-1">
+                                  <span className="font-bold">
+                                    Pay minimums (driver-set):
+                                  </span>{' '}
+                                  {user.driver.preferences.minPayoutPerJob != null && (
+                                    <span className="mr-3">
+                                      ≥ ${user.driver.preferences.minPayoutPerJob}/job
+                                    </span>
+                                  )}
+                                  {user.driver.preferences.minPayoutPerMile != null && (
+                                    <span className="mr-3">
+                                      ≥ ${user.driver.preferences.minPayoutPerMile}/mi
+                                    </span>
+                                  )}
+                                  {user.driver.preferences.maxTripDistanceMiles != null && (
+                                    <span>
+                                      ≤ {user.driver.preferences.maxTripDistanceMiles} mi
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {payoutHistory?.items && payoutHistory.items.length > 0 && (
+                            <div>
+                              <Label className="text-xs font-bold text-slate-500">
+                                Pay-minimum change history (AB5)
+                              </Label>
+                              <div className="mt-1 space-y-1 max-h-40 overflow-y-auto">
+                                {payoutHistory.items.map((row) => (
+                                  <div
+                                    key={row.id}
+                                    className="text-xs text-slate-600 dark:text-slate-400"
+                                  >
+                                    {new Date(row.createdAt).toLocaleDateString()}:{' '}
+                                    {row.minPayoutPerJob != null
+                                      ? `≥ $${row.minPayoutPerJob}/job`
+                                      : 'no per-job minimum'}
+                                    {row.minPayoutPerMile != null
+                                      ? `, ≥ $${row.minPayoutPerMile}/mi`
+                                      : ''}
+                                    {row.maxTripDistanceMiles != null
+                                      ? `, ≤ ${row.maxTripDistanceMiles} mi`
+                                      : ''}
+                                  </div>
+                                ))}
                               </div>
                             </div>
                           )}
