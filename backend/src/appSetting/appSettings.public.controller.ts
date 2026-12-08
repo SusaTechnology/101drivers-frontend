@@ -33,9 +33,10 @@ export class AppSettingPublicController {
    *
    * The values themselves are not secret — the reward policy is
    * advertised on the public home page too — so this endpoint is
-   * intentionally public (no auth required). Auth is still applied
-   * at the controller level by the global DefaultAuthGuard, but no
-   * role check is enforced here.
+   * intentionally public: there is NO global auth guard in this
+   * backend (auth is applied per controller via @UseGuards), and this
+   * public controller carries none. Same convention as the
+   * whatsapp-support endpoint below and pricingConfigs/public.
    */
   @common.Get("referral-program")
   @swagger.ApiOperation({
