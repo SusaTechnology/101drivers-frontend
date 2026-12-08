@@ -1152,7 +1152,7 @@ export default function AdminNotificationPolicyPage() {
                             </div>
                           </TableCell>
                           <TableCell className="px-5 py-4 text-slate-600 dark:text-slate-400 font-semibold">
-                            {rule.recipients.join(", ")}
+                            {rule.recipients.map((r) => (r === "Assigned Driver" ? "Booked Driver" : r)).join(", ")}
                           </TableCell>
                           <TableCell className="px-5 py-4">
                             <ChannelBadge

@@ -177,7 +177,7 @@ const ACTION_CONFIG: Record<AuditAction, { label: string; color: string; icon: R
     description: 'Delivery was cancelled'
   },
   DELIVERY_REASSIGN: { 
-    label: 'Delivery Reassigned', 
+    label: 'Request posted back to the marketplace', 
     color: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', 
     icon: <ArrowRight className="h-3 w-3" />,
     description: 'Request posted back to the marketplace'

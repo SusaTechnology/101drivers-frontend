@@ -13,6 +13,54 @@
     <meta name="msvalidate.01" content="BA64806E813739A2263103E40F8B27B8" />
     <meta name="author" content="101 Drivers Inc." />
     <meta name="robots" content="index, follow" />
+    <script>
+      // ── Boot-time per-route head patch (AB5 items 4 + 7) ──────────────
+      // This is a static SPA: crawlers and desktop views see THIS shell
+      // head before React hydrates, so every route used to inherit the
+      // homepage title/description/canonical. This patch rewrites the
+      // head for the known public routes at parse time; the React
+      // <SEOHead> component keeps owning the head afterwards.
+      (function () {
+        var BASE = 'https://101drivers.com';
+        var DESC_HOME = '101 Drivers is an online marketplace that connects businesses with vetted, insured independent drivers. Businesses post a request, and an independent driver chooses to book the job. Instant quotes, live tracking, and insurance on every move.';
+        var MAP = {
+          '/driver-onboarding': ['Join as an Independent Driver | 101 Drivers', 'Sign up as an independent driver on 101 Drivers. Browse requests and book the jobs you choose. You see the payout before you book.'],
+          '/download': ['Get the 101 Drivers App | 101 Drivers', 'The 101 Drivers app is on the way. Until then, everything works at 101drivers.com.'],
+          '/about': ['About 101 Drivers | Online Marketplace for Vehicle Pickup & Return', '101 Drivers is an online marketplace that connects businesses with vetted, insured independent drivers. Businesses post a request, and an independent driver chooses to book the job. Live tracking and photo proof at every step.'],
+          '/careers': ['Careers | 101 Drivers', 'Open staff roles at 101 Drivers, an online marketplace that connects businesses with vetted, insured independent drivers. Independent drivers sign up through the in-app flow, not through Careers.'],
+          '/cities/los-angeles': ['Vehicle Pickup & Return in Los Angeles | 101 Drivers', '101 Drivers is an online marketplace that connects businesses with vetted, insured independent drivers in Los Angeles. Flat $101 for the first 25 miles, or tiered per-mile pricing. Get an instant quote at 101drivers.com.'],
+          '/driver-signin': ['Driver Sign In | 101 Drivers', 'Sign in to browse open requests, book jobs, track your earnings, and manage your driver profile.'],
+          '/auth/dealer-signin': ['Business Sign In | 101 Drivers', 'Sign in to your 101 Drivers business account to post vehicle pickup requests, track their status, and manage your account.'],
+          '/auth/dealer-signup': ['Business Sign Up | 101 Drivers', 'Create a free 101 Drivers business account. 101 Drivers is an online marketplace that connects businesses with vetted, insured independent drivers. Get an instant quote at 101drivers.com.'],
+          '/auth/individual-signup': ['Individual Sign Up | 101 Drivers', 'Sign up for a free account to post vehicle pickup requests, save addresses, and track status. Or get an instant quote and book as a guest, no account required.'],
+          '/help-customer': ['Customer Help & FAQs | 101 Drivers', 'Answers about posting a vehicle pickup request, tracking its status, pricing, and insurance on 101 Drivers.'],
+          '/help-driver': ['Driver Help & FAQs | 101 Drivers', 'Answers for independent drivers about browsing requests, booking jobs, weekly payouts, checklists, and vehicle requirements on 101 Drivers.'],
+          '/news': ['News | 101 Drivers', 'Company announcements from 101 Drivers, an online marketplace that connects businesses with vetted, insured independent drivers.'],
+          '/blog': ['Blog | 101 Drivers', 'Guides and insights from 101 Drivers: how the marketplace works, how businesses post vehicle pickup requests, and how independent drivers book jobs.'],
+          '/privacy': ['Privacy Policy | 101 Drivers', DESC_HOME],
+          '/terms': ['Terms of Service | 101 Drivers', DESC_HOME],
+          '/agreement': ['Driver Agreement | 101 Drivers', DESC_HOME],
+          '/referral-terms': ['Referral Program Terms | 101 Drivers', DESC_HOME]
+        };
+        var entry = MAP[location.pathname];
+        if (!entry) return;
+        var title = entry[0], desc = entry[1];
+        document.title = title;
+        function meta(sel, attr, key, content) {
+          var el = document.querySelector(sel);
+          if (!el) { el = document.createElement('meta'); el.setAttribute(attr, key); document.head.appendChild(el); }
+          el.setAttribute('content', content);
+        }
+        meta('meta[name="description"]', 'name', 'description', desc);
+        meta('meta[property="og:title"]', 'property', 'og:title', title);
+        meta('meta[property="og:description"]', 'property', 'og:description', desc);
+        meta('meta[name="twitter:title"]', 'name', 'twitter:title', title);
+        meta('meta[name="twitter:description"]', 'name', 'twitter:description', desc);
+        var canonical = document.querySelector('link[rel="canonical"]');
+        if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+        canonical.href = BASE + location.pathname;
+      })();
+    </script>
     <meta name="content-language" content="en-US" />
     <meta name="revisit-after" content="7 days" />
     <meta name="rating" content="general" />

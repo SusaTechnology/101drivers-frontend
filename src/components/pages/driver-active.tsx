@@ -1173,7 +1173,7 @@ const DROPOFF_REF_IMAGES = [
               onClick={() => navigate({ to: '/driver/dashboard' })}
               className="w-full lime-btn rounded-2xl py-3 font-extrabold"
             >
-              Browse Gigs
+              Browse Jobs
             </Button>
           </CardContent>
         </Card>

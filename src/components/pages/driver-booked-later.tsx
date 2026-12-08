@@ -244,7 +244,7 @@ export default function DriverBookedLaterPage() {
             </p>
             <Link to="/driver/job-list">
               <Button className="mt-6 rounded-2xl px-6 font-extrabold lime-btn">
-                Browse Gigs
+                Browse Jobs
               </Button>
             </Link>
           </div>

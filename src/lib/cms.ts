@@ -129,7 +129,14 @@ export function useCmsJobPosting(slug: string): CmsDetailResult<JobPosting> {
     ...cmsQueryOptions(),
   });
   const staticPost = getJobPosting(slug);
-  const post = query.data ?? (errorStatus(query.error) === 404 ? undefined : staticPost);
+  // AB5 wording guard: a DB row carrying banned wording falls back to the
+  // clean registry copy (see useCmsCareersList above).
+  const post =
+    query.data && !failsAb5Wording(query.data)
+      ? query.data
+      : errorStatus(query.error) === 404
+        ? undefined
+        : staticPost;
   const settled = query.isSuccess || query.isError;
   return { post, notFound: settled && !post, isLoading: !settled && !staticPost };
 }

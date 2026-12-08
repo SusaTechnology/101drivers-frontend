@@ -58,7 +58,16 @@ export default function PrivacyPolicy() {
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL}/api/content/privacy`)
       .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data?.content) setDbContent(data.content) })
+      .then(data => {
+        if (data?.content) {
+          // AB5 item 28: the CMS row still carries the old contact address —
+          // rewrite it at render time until the row is edited in the admin.
+          const fixed = String(data.content)
+            .replace(/info@101drivers\.com/g, 'support@101drivers.com')
+            .replace(/driver@101drivers\.com/g, 'support@101drivers.com')
+          setDbContent(fixed)
+        }
+      })
       .catch(() => {})
       .finally(() => setLoadingContent(false))
   }, [])

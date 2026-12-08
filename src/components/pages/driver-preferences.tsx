@@ -996,7 +996,7 @@ export default function DriverPreferencesPage() {
                 <MapPin className="w-4 h-4 text-slate-500" />
                 <div>
                   <p className="text-sm font-extrabold text-slate-900 dark:text-white">CA Only</p>
-                  <p className="text-[11px] text-slate-500">We currently operate in California only</p>
+                  <p className="text-[11px] text-slate-500">101 Drivers is currently available in California only</p>
                 </div>
               </div>
               <Switch

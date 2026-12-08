@@ -157,9 +157,9 @@ const configCards = [
     href: "/admin-delivery-policies",
     icon: Truck,
     title: "Delivery Policies",
-    description: "Configure the close/cancel penalty fee charged when a driver has committed to a delivery (paid out 100% to the driver), plus job-feed radius and transit buffer defaults.",
+    description: "Configure the late-cancellation fee agreed at booking (paid out 100% to the driver), plus job-feed radius and transit buffer defaults.",
     chips: [
-      { icon: AlertCircle, label: "Penalty fee" },
+      { icon: AlertCircle, label: "Late-cancellation fee" },
       { icon: MapPin, label: "Radius" },
       { icon: Clock, label: "Buffer" },
     ]

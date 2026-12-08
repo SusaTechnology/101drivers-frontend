@@ -561,7 +561,7 @@ export default function PublicTrackPage({ token }: PublicTrackPageProps) {
                     {trackingData.pickupPin}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Share this PIN only with the assigned driver at pickup. This authorizes the vehicle release.
+                    Share this PIN only with the independent driver who booked your request, at pickup. This authorizes the vehicle release.
                   </p>
                 </div>
               </div>

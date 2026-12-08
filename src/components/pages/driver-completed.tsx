@@ -213,7 +213,7 @@ export default function DriverCompletedPage() {
             </p>
             <Link to="/driver/dashboard">
               <Button className="mt-6 rounded-2xl bg-primary hover:bg-primary/90 text-slate-950 font-extrabold">
-                Browse Gigs
+                Browse Jobs
               </Button>
             </Link>
           </div>

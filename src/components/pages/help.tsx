@@ -42,7 +42,7 @@ export const customerFaqs = [
   },
   {
     question: 'What areas do you serve?',
-    answer: 'We currently operate in California only. Both pickup and drop-off locations must be within California.',
+    answer: '101 Drivers is currently available in California only. Both pickup and drop-off locations must be within California.',
   },
   {
     question: 'How is the price calculated?',
@@ -55,6 +55,18 @@ export const customerFaqs = [
   {
     question: 'What happens after I book a delivery?',
     answer: 'Once submitted, your request is posted to the marketplace. An independent driver chooses to book the job, and you\'ll receive a tracking link to follow it in real time.',
+  },
+  {
+    question: 'Do I need to use a dashcam?',
+    answer: 'Yes. Independent drivers on the marketplace use a dashcam, and the video records during the trip.',
+  },
+  {
+    question: 'Do you handle long-distance deliveries?',
+    answer: 'Yes. Businesses can post local and longer-distance requests, as long as both pickup and drop-off are in California.',
+  },
+  {
+    question: 'Can I schedule a delivery for later?',
+    answer: 'Yes. Post the request in advance so an independent driver can choose to book it.',
   },
   {
     question: 'How do I cancel a delivery?',
@@ -133,7 +145,71 @@ export const driverFaqs = [
   },
 ]
 
-function FaqItem({ question, answer }: { question: string; answer: string }) {
+// ── AB5 wording guard ────────────────────────────────────────────────
+// The live FAQ rows come from the CMS content editor (help-customer /
+// help-driver). Until those rows are re-edited, they still carry the old
+// carrier wording — this map rewrites the known-bad sentences at render
+// time so the page AND the FAQPage JSON-LD always show approved wording.
+// Once the rows are fixed in the editor, every replace simply no-ops.
+const AB5_FAQ_REWRITES: Array<[RegExp, string]> = [
+  [/Once submitted, your delivery is immediately visible to our driver marketplace\. An available driver will accept the gig,/g,
+   'Once submitted, your request is posted to the marketplace. An independent driver chooses to book the job,'],
+  [/to monitor the delivery in real-time\./g, 'to follow it in real time.'],
+  [/Yes, all our drivers have a dashcam on\./g,
+   'Yes. Independent drivers on the marketplace use a dashcam, and the video records during the trip.'],
+  [/Yes, we handle both local and long-distance deliveries, but only within California\./g,
+   'Yes. Businesses can post local and longer-distance requests, as long as both pickup and drop-off are in California.'],
+  [/Yes, just make sure you request the delivery in advance so we can schedule it properly\./g,
+   'Yes. Post the request in advance so an independent driver can choose to book it.'],
+  [/We'll show you available slots based on our scheduling policies\./g,
+   "You'll see available time windows when you post the request."],
+  [/We currently operate in California only\./g, '101 Drivers is currently available in California only.'],
+  [/Drivers cannot cancel deliveries directly\.[^']*?reassign the delivery\./g,
+   'If you need to step away from a job you booked, report it in the app so the request can go back on the marketplace for another independent driver to book.'],
+  [/follow the assigned route shown in the app/g, 'follow the route shown in the app'],
+  [/At the end of your shift, remember to unplug it and take the dashcam with you for your next Gig\./g,
+   'When you finish the trip, unplug the dashcam and take it with you for the next job you book.'],
+  [/making your net earnings much higher than rideshare or delivery gigs\./g, 'so you have no car expenses.'],
+  [/How do I become a 101 Drivers driver\?/g, 'How do I join as an independent driver?'],
+  [/Sign up on our driver registration page\. You'll need to verify your email, provide your details, and get approved by our team before you can start accepting deliveries\./g,
+   'Sign up on the driver registration page, complete vetting, and then you can browse requests and book the ones you want.'],
+  [/accept a gig/g, 'book a job'],
+  [/choose their own schedule and gigs/g, 'choose their own schedule and jobs'],
+  [/another nearby gig heading back/g, 'another nearby job heading back'],
+  [/info@101drivers\.com/g, 'support@101drivers.com'],
+  [/(^|[^\w$])gigs\b/g, '$1jobs'],
+  [/(^|[^\w$])Gig\b/g, '$1Job'],
+  [/(^|[^\w$])gig\b/g, '$1job'],
+]
+
+function applyAb5Wording(text: string): string {
+  let t = text
+  for (const [re, to] of AB5_FAQ_REWRITES) t = t.replace(re, to)
+  return t
+}
+
+// Referral FAQ (referral email R2/R3) — added to BOTH help pages and to
+// the FAQPage JSON-LD below, with the exact approved wording. If the CMS
+// row already contains a referral FAQ, the DB version wins (sanitized).
+const REFERRAL_FAQ = {
+  question: 'How does the referral program work?',
+  answer:
+    'Referral rewards are paid to the person who shared the code: $10 when a business customer you refer completes their first paid delivery, up to $300 per rolling 30 days (business referrals only); $5 when a personal customer you refer completes their first paid delivery; $50 when an independent driver you refer signs up and completes their 5th booked job. See the Referral Program Terms.',
+  linkHref: 'https://101drivers.com/referral-terms',
+  linkLabel: 'Referral Program Terms',
+}
+
+function FaqItem({
+  question,
+  answer,
+  linkHref,
+  linkLabel,
+}: {
+  question: string
+  answer: string
+  linkHref?: string
+  linkLabel?: string
+}) {
   return (
     <div className="border-b border-slate-100 dark:border-slate-800 last:border-0">
       <button className="w-full text-left py-4 group">
@@ -144,9 +220,17 @@ function FaqItem({ question, answer }: { question: string; answer: string }) {
           <HelpCircle className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
         </div>
       </button>
-      <p className="text-sm text-slate-600 dark:text-slate-400 pb-4 leading-relaxed">
+      <p className="text-sm text-slate-600 dark:text-slate-400 pb-1 leading-relaxed">
         {answer}
       </p>
+      {linkHref && linkLabel && (
+        <a
+          href={linkHref}
+          className="inline-block pb-4 text-sm font-bold text-lime-600 dark:text-lime-400 hover:underline"
+        >
+          {linkLabel}
+        </a>
+      )}
     </div>
   )
 }
@@ -170,9 +254,16 @@ export default function HelpPage({ type }: { type?: 'customer' | 'driver' }) {
       .catch(() => {})
   }, [isDriver])
 
-  // Use DB FAQs if available, otherwise fall back to hardcoded
-  const activeDriverFaqs = dbFaqs && isDriver ? dbFaqs : driverFaqs
-  const activeCustomerFaqs = dbFaqs && isCustomer ? dbFaqs : customerFaqs
+  // Use DB FAQs if available, otherwise fall back to hardcoded — then run
+  // the AB5 wording guard over whatever is used, and make sure the
+  // referral FAQ is present on both pages (referral email R2/R3).
+  const baseFaqs = (isDriver ? (dbFaqs ?? driverFaqs) : isCustomer ? (dbFaqs ?? customerFaqs) : [])
+    .map((f) => ({ ...f, question: applyAb5Wording(f.question), answer: applyAb5Wording(f.answer) }))
+  const faqsWithReferral = baseFaqs.some((f) => /referral program/i.test(f.question))
+    ? baseFaqs
+    : [...baseFaqs, REFERRAL_FAQ]
+  const activeDriverFaqs = isDriver ? faqsWithReferral : []
+  const activeCustomerFaqs = isCustomer ? faqsWithReferral : []
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -303,7 +394,13 @@ export default function HelpPage({ type }: { type?: 'customer' | 'driver' }) {
               <CardContent>
                 <div className="divide-y-0">
                   {activeCustomerFaqs.map((faq, i) => (
-                    <FaqItem key={i} question={faq.question} answer={faq.answer} />
+                    <FaqItem
+                      key={i}
+                      question={faq.question}
+                      answer={faq.answer}
+                      linkHref={(faq as { linkHref?: string }).linkHref}
+                      linkLabel={(faq as { linkLabel?: string }).linkLabel}
+                    />
                   ))}
                 </div>
               </CardContent>
@@ -385,7 +482,13 @@ export default function HelpPage({ type }: { type?: 'customer' | 'driver' }) {
               <CardContent>
                 <div className="divide-y-0">
                   {activeDriverFaqs.map((faq, i) => (
-                    <FaqItem key={i} question={faq.question} answer={faq.answer} />
+                    <FaqItem
+                      key={i}
+                      question={faq.question}
+                      answer={faq.answer}
+                      linkHref={(faq as { linkHref?: string }).linkHref}
+                      linkLabel={(faq as { linkLabel?: string }).linkLabel}
+                    />
                   ))}
                 </div>
               </CardContent>
