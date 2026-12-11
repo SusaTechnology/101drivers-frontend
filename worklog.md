@@ -3623,3 +3623,8 @@ Stage Summary:
 - Coordinates win when sent; otherwise ServiceAreaService.geocodeAddress (new, self-contained, TTL cache + in-flight dedupe) via isAddressInArea — fail-open on geocode/infra failures; a CHANGED address never reuses stale stored coords.
 - deliveryRequest.module imports GeoModule (dependency-free, no cycles); injection is @Optional like the orchestrator precedent.
 - New spec deliveryRequest.service-area.spec.ts: 9/9. Full suite 33 failed / 538 passed — the same 33 pre-existing better-auth failures as the stashed baseline; zero regressions. BE build green.
+
+## Task 95 — pickup gate trigger rules finalized per product decision
+- VALIDATE: live-born creates (QUOTED/LISTED/BOOKED/ACTIVE); DRAFT→LISTED publish; EXPIRED→live reactivation; actual pickup address/coord changes on non-finished deliveries.
+- NEVER: LISTED→BOOKED (driver books) and every status change after booking (incl. expiry sweeps, cancels, disputes); QUOTED→LISTED (the quote was the gate); finished history edits; unchanged pickup values echoed back by forms.
+- Spec rebuilt around the trigger matrix: 19 tests. Suite 33 failed / 548 passed = same 33 pre-existing better-auth failures as baseline, +19 passing. Build green. Tested BEFORE push.

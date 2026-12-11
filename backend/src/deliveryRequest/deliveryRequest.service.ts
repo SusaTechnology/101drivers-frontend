@@ -120,8 +120,8 @@ async createDeliveryRequest(
     this.normalizeCreateData(args.data)
   ) as Prisma.DeliveryRequestCreateArgs["data"];
 
-  // ── Service-area gate (pickup only) — see enforcePickupServiceArea.
-  await this.enforcePickupServiceArea(normalizedData as any, null);
+  // ── Service-area gate (pickup only) — see validatePickupLocation.
+  await this.enforcePickupServiceAreaOnCreate(normalizedData as any);
 
   await this.policy.beforeCreate(this.prisma as any, normalizedData);
 
@@ -141,8 +141,8 @@ async updateDeliveryRequest(
   ) as Prisma.DeliveryRequestUpdateArgs["data"];
 
   // ── Service-area gate (pickup only) — fires only when the update
-  // touches the pickup (address/coords) or publishes a bookable
-  // status, so the driver/lifecycle status churn never pays for it.
+  // moves the pickup or brings a DRAFT/EXPIRED request back to life;
+  // driver bookings and every status change after that never check.
   await this.enforcePickupServiceAreaOnUpdate(
     normalizedData as any,
     args.where
@@ -2104,37 +2104,79 @@ async createIndividualDeliveryDraftFromQuote(
   // where pickup is allowed. The landing page pre-checks through the
   // public endpoint and quote preview enforces the same evaluator —
   // this gate closes the remaining paths: DIRECT delivery creation
-  // (dealer/admin REST + GraphQL) and updates that move or publish a
-  // pickup.
+  // (dealer/admin REST + GraphQL) and the update moments that (re)
+  // decide where pickup happens.
   //
-  // Rules (kept deliberately boring):
-  //  • PICKUP only — drop-off is California-wide on the quote path and
-  //    was never zone-gated elsewhere; the landing page makes the same
-  //    promise ("drop-off anywhere in California").
-  //  • DRAFT and terminal deliveries are skipped: quote acceptance seeds
-  //    drafts with placeholder addresses (""), and completed history
-  //    must stay editable for ops fixes.
-  //  • Coordinates win when the caller sends them (Places-resolved
-  //    frontends do); otherwise the address is geocoded. A CHANGED
-  //    address never reuses stale stored coordinates.
-  //  • Fail-open on infra (evaluator/geocode outage) — the quote funnel
-  //    remains the strict path; this gate must never brick creation.
-  private static readonly AREA_BOOKABLE_STATUSES = new Set<string>([
+  // WHEN the gate fires (product decision, deliberately narrow):
+  //  • CREATE — only when the request is born live (QUOTED/LISTED/
+  //    BOOKED/ACTIVE). DRAFT and EXPIRED creates skip: quote acceptance
+  //    seeds drafts with placeholder addresses (""), and the publish /
+  //    reactivation update below is the moment of truth.
+  //  • UPDATE, dormant → live — DRAFT → LISTED (dealer publishes) and
+  //    EXPIRED → any live status (ops reactivates). These transitions
+  //    re-open the pickup decision, so the current address is checked.
+  //  • UPDATE, pickup moved — the payload actually changes the pickup
+  //    address/coords on a non-finished delivery. UNCHANGED values
+  //    never re-check: a form that echoes every field back must not be
+  //    blocked later just because the polygon shrank in the meantime.
+  //
+  // WHEN it stays silent:
+  //  • LISTED → BOOKED (driver books) and EVERY status change after
+  //    that (BOOKED → ACTIVE → COMPLETED/CLOSED/CANCELLED/DISPUTED,
+  //    LISTED → EXPIRED expiry sweeps) — the location was already
+  //    decided; lifecycle churn must never pay for a re-check.
+  //  • QUOTED → LISTED — the quote itself was the gate ("when the
+  //    system sees it as a quote in the first place").
+  //  • Finished history (COMPLETED/CLOSED/CANCELLED/DISPUTED) — stays
+  //    editable for ops fixes.
+  //
+  // Always: PICKUP only (drop-off is California-wide on the quote path,
+  // matching the landing page promise); coordinates win when the caller
+  // sends them, otherwise the address is geocoded; a CHANGED address
+  // never reuses stale stored coordinates; fail-open on infra outages.
+  private static readonly AREA_LIVE_STATUSES = new Set<string>([
     "QUOTED",
     "LISTED",
     "BOOKED",
     "ACTIVE",
   ]);
-  private static readonly AREA_TERMINAL_STATUSES = new Set<string>([
+  /** Sitting requests: not yet published, or expired. Coming back to
+   *  life from these states re-opens the pickup decision. */
+  private static readonly AREA_DORMANT_STATUSES = new Set<string>([
+    "DRAFT",
+    "EXPIRED",
+  ]);
+  /** After-booking outcomes: the job ran (or died) — history now. */
+  private static readonly AREA_FINISHED_STATUSES = new Set<string>([
     "COMPLETED",
     "CLOSED",
     "CANCELLED",
-    "EXPIRED",
     "DISPUTED",
   ]);
 
-  /** Update-side trigger: cheap no-op unless pickup or a bookable
-   *  status is involved; otherwise reads the current row once. */
+  /** Create-side trigger: fire only for live-born creates. */
+  private async enforcePickupServiceAreaOnCreate(data: {
+    pickupAddress?: string | null;
+    pickupLat?: number | null;
+    pickupLng?: number | null;
+    status?: EnumDeliveryRequestStatus | null;
+  }): Promise<void> {
+    if (!this.serviceAreaService) return; // fail-open (harness without GeoModule)
+    const status = String(data.status ?? "DRAFT");
+    if (
+      status === "DRAFT" ||
+      status === "EXPIRED" ||
+      DeliveryRequestService.AREA_FINISHED_STATUSES.has(status)
+    ) {
+      return;
+    }
+    await this.validatePickupLocation(data, null);
+  }
+
+  /** Update-side trigger: fire only when the pickup is actually being
+   *  (re)decided — the request comes back to life from DRAFT/EXPIRED,
+   *  or the payload really moves the pickup. Status churn after booking
+   *  (LISTED → BOOKED → ACTIVE → …) never reaches the evaluator. */
   private async enforcePickupServiceAreaOnUpdate(
     data: {
       pickupAddress?: string | null;
@@ -2148,10 +2190,10 @@ async createIndividualDeliveryDraftFromQuote(
       data.pickupAddress !== undefined ||
       data.pickupLat !== undefined ||
       data.pickupLng !== undefined;
-    const publishesBookable =
+    const targetsLiveStatus =
       data.status !== undefined &&
-      DeliveryRequestService.AREA_BOOKABLE_STATUSES.has(String(data.status));
-    if (!touchesPickup && !publishesBookable) return;
+      DeliveryRequestService.AREA_LIVE_STATUSES.has(String(data.status));
+    if (!touchesPickup && !targetsLiveStatus) return; // pure lifecycle churn
     if (!this.serviceAreaService || !where) return;
 
     const current = await this.prisma.deliveryRequest
@@ -2167,34 +2209,53 @@ async createIndividualDeliveryDraftFromQuote(
       .catch(() => null);
     if (!current) return;
 
-    await this.enforcePickupServiceArea(data, current);
+    // Finished history stays editable for ops fixes — no re-checks.
+    if (
+      DeliveryRequestService.AREA_FINISHED_STATUSES.has(String(current.status))
+    )
+      return;
+
+    // Dormant → live: dealer publishes a draft, ops reactivates an
+    // expired listing. The pickup decision re-opens — always check.
+    const comesBackToLife =
+      targetsLiveStatus &&
+      DeliveryRequestService.AREA_DORMANT_STATUSES.has(String(current.status));
+
+    // Pickup moved? Unchanged values (forms echoing every field back)
+    // must NOT re-check — a polygon that shrank after go-live must not
+    // brick an unrelated edit of a live delivery.
+    const addressChanged =
+      data.pickupAddress !== undefined &&
+      String(data.pickupAddress ?? "").trim() !==
+        String(current.pickupAddress ?? "").trim();
+    const latChanged =
+      data.pickupLat !== undefined && data.pickupLat !== current.pickupLat;
+    const lngChanged =
+      data.pickupLng !== undefined && data.pickupLng !== current.pickupLng;
+
+    if (!comesBackToLife && !addressChanged && !latChanged && !lngChanged)
+      return;
+
+    await this.validatePickupLocation(data, current);
   }
 
-  /** The shared decision. `current` is null on create. */
-  private async enforcePickupServiceArea(
+  /** The shared decision: evaluate the EFFECTIVE pickup (payload wins,
+   *  a changed address never reuses stale stored coordinates) against
+   *  the current admin polygon. Throws when outside; fails open when
+   *  the geocoder/evaluator cannot answer (infra outage). */
+  private async validatePickupLocation(
     data: {
       pickupAddress?: string | null;
       pickupLat?: number | null;
       pickupLng?: number | null;
-      status?: EnumDeliveryRequestStatus | null;
     },
     current: {
       pickupAddress: string;
       pickupLat: number | null;
       pickupLng: number | null;
-      status: EnumDeliveryRequestStatus;
     } | null
   ): Promise<void> {
-    if (!this.serviceAreaService) return; // fail-open (harness without GeoModule)
-
-    const status = data.status ?? current?.status;
-    if (
-      status &&
-      (DeliveryRequestService.AREA_TERMINAL_STATUSES.has(String(status)) ||
-        String(status) === "DRAFT")
-    ) {
-      return;
-    }
+    if (!this.serviceAreaService) return;
 
     const address = String(
       data.pickupAddress ?? current?.pickupAddress ?? ""
