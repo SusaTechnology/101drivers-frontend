@@ -54,11 +54,10 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { getUser, useDataQuery, useFileUpload, usePatch, performSignOut } from '@/lib/tanstack/dataQuery'
-import { GoogleMap, Marker } from '@react-google-maps/api'
+import { GoogleMap, Marker, Polygon } from '@react-google-maps/api'
 import { useJsApiLoader } from '@react-google-maps/api'
 import { GOOGLE_MAPS_LIBRARIES, GOOGLE_MAPS_SCRIPT_ID } from '@/lib/google-maps-config'
-import PickupZoneOverlay from '@/components/map/PickupZoneOverlay'
-import { usePickupZones } from '@/hooks/usePickupZones'
+import { useServiceAreaPolygon } from '@/hooks/useServiceArea'
 import PolicySheet from '../shared/PolicySheet'
 import { PhotoDialog } from '@/components/ui/photo-dialog'
 import { compressPhoto } from '@/lib/image-compress'
@@ -183,8 +182,10 @@ export default function DriverPreferencesPage() {
     noFilter: true,
   })
 
-  // Fetch pickup zones for map overlay
-  const { zones: pickupZones } = usePickupZones()
+  // The admin-drawn service area polygon (public endpoint) — the ONE
+  // pickup zone, same layer the landing map and the validation gates
+  // use. Not the old per-district shapes.
+  const { data: serviceAreaPolygon } = useServiceAreaPolygon()
 
   // Default map center for California (same as driver-dashboard-map.tsx)
   const CA_DEFAULT_CENTER = { lat: 33.94, lng: -118.40 }
@@ -977,7 +978,21 @@ export default function DriverPreferencesPage() {
                     onClick={handleMapClick}
                     onLoad={(map) => { mapRef.current = map }}
                   >
-                    <PickupZoneOverlay zones={pickupZones} />
+                    {/* ONE layer: the admin-drawn service area — the
+                        same single polygon the landing map shows. */}
+                    {serviceAreaPolygon?.coords && serviceAreaPolygon.coords.length >= 3 && (
+                      <Polygon
+                        path={serviceAreaPolygon.coords.map(([lat, lng]) => ({ lat, lng }))}
+                        options={{
+                          fillColor: '#39FF14',
+                          fillOpacity: 0.18,
+                          strokeColor: '#39FF14',
+                          strokeOpacity: 0.9,
+                          strokeWeight: 2,
+                          clickable: false,
+                        }}
+                      />
+                    )}
                     <Marker
                       position={{
                         lat: form.watch('homeBaseLat') || mapCenter.lat,
