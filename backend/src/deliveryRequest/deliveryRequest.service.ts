@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from "@nestjs/common";
 import { parseEnumList } from "../common/enum-list.util";
 import {
   AdminAuditLog as PrismaAdminAuditLog,
@@ -28,6 +34,7 @@ import {
 import { PrismaService } from "../prisma/prisma.service";
 import { AnalyticsService } from "../analytics/analytics.service";
 import { DeliveryRequestServiceBase } from "./base/deliveryRequest.service.base";
+import { ServiceAreaService } from "../geo/service-area.service";
 import { DeliveryRequestDomain } from "../domain/deliveryRequest/deliveryRequest.domain";
 import { DeliveryRequestPolicyService } from "../domain/deliveryRequest/deliveryRequestPolicy.service";
 
@@ -77,9 +84,14 @@ constructor(
   // Product analytics (Task 72) — DELIVERY_CREATED events at the ONE
   // choke point every creation path funnels through. recordSafe never
   // throws; a ledger failure can never fail a creation.
-  private readonly analytics: AnalyticsService
+  private readonly analytics: AnalyticsService,
 
-
+  // Optional so test harnesses that build this service without
+  // GeoModule keep working; deliveryRequest.module imports GeoModule
+  // so production always provides it. When absent the gate fails
+  // OPEN (no check runs) — same contract as the quote-preview gate.
+  @Optional() @Inject(ServiceAreaService)
+  private readonly serviceAreaService?: ServiceAreaService,
 ) {
   super(prisma);
 }
@@ -108,6 +120,9 @@ async createDeliveryRequest(
     this.normalizeCreateData(args.data)
   ) as Prisma.DeliveryRequestCreateArgs["data"];
 
+  // ── Service-area gate (pickup only) — see enforcePickupServiceArea.
+  await this.enforcePickupServiceArea(normalizedData as any, null);
+
   await this.policy.beforeCreate(this.prisma as any, normalizedData);
 
   const created = await this.prisma.deliveryRequest.create({
@@ -124,6 +139,14 @@ async updateDeliveryRequest(
   const normalizedData = stripEmptyObjectsDeep(
     this.normalizeUpdateData(args.data)
   ) as Prisma.DeliveryRequestUpdateArgs["data"];
+
+  // ── Service-area gate (pickup only) — fires only when the update
+  // touches the pickup (address/coords) or publishes a bookable
+  // status, so the driver/lifecycle status churn never pays for it.
+  await this.enforcePickupServiceAreaOnUpdate(
+    normalizedData as any,
+    args.where
+  );
 
   await this.policy.beforeUpdate(
     this.prisma as any,
@@ -2075,4 +2098,135 @@ async createIndividualDeliveryDraftFromQuote(
 
   return this.domain.findUnique({ id: result.id });
 }
+
+  // ── Service-area gate (pickup only) ─────────────────────────────────
+  // The admin-drawn polygon (Admin → Service Area) is THE reference for
+  // where pickup is allowed. The landing page pre-checks through the
+  // public endpoint and quote preview enforces the same evaluator —
+  // this gate closes the remaining paths: DIRECT delivery creation
+  // (dealer/admin REST + GraphQL) and updates that move or publish a
+  // pickup.
+  //
+  // Rules (kept deliberately boring):
+  //  • PICKUP only — drop-off is California-wide on the quote path and
+  //    was never zone-gated elsewhere; the landing page makes the same
+  //    promise ("drop-off anywhere in California").
+  //  • DRAFT and terminal deliveries are skipped: quote acceptance seeds
+  //    drafts with placeholder addresses (""), and completed history
+  //    must stay editable for ops fixes.
+  //  • Coordinates win when the caller sends them (Places-resolved
+  //    frontends do); otherwise the address is geocoded. A CHANGED
+  //    address never reuses stale stored coordinates.
+  //  • Fail-open on infra (evaluator/geocode outage) — the quote funnel
+  //    remains the strict path; this gate must never brick creation.
+  private static readonly AREA_BOOKABLE_STATUSES = new Set<string>([
+    "QUOTED",
+    "LISTED",
+    "BOOKED",
+    "ACTIVE",
+  ]);
+  private static readonly AREA_TERMINAL_STATUSES = new Set<string>([
+    "COMPLETED",
+    "CLOSED",
+    "CANCELLED",
+    "EXPIRED",
+    "DISPUTED",
+  ]);
+
+  /** Update-side trigger: cheap no-op unless pickup or a bookable
+   *  status is involved; otherwise reads the current row once. */
+  private async enforcePickupServiceAreaOnUpdate(
+    data: {
+      pickupAddress?: string | null;
+      pickupLat?: number | null;
+      pickupLng?: number | null;
+      status?: EnumDeliveryRequestStatus | null;
+    },
+    where: Prisma.DeliveryRequestWhereUniqueInput | undefined
+  ): Promise<void> {
+    const touchesPickup =
+      data.pickupAddress !== undefined ||
+      data.pickupLat !== undefined ||
+      data.pickupLng !== undefined;
+    const publishesBookable =
+      data.status !== undefined &&
+      DeliveryRequestService.AREA_BOOKABLE_STATUSES.has(String(data.status));
+    if (!touchesPickup && !publishesBookable) return;
+    if (!this.serviceAreaService || !where) return;
+
+    const current = await this.prisma.deliveryRequest
+      .findUnique({
+        where,
+        select: {
+          pickupAddress: true,
+          pickupLat: true,
+          pickupLng: true,
+          status: true,
+        },
+      })
+      .catch(() => null);
+    if (!current) return;
+
+    await this.enforcePickupServiceArea(data, current);
+  }
+
+  /** The shared decision. `current` is null on create. */
+  private async enforcePickupServiceArea(
+    data: {
+      pickupAddress?: string | null;
+      pickupLat?: number | null;
+      pickupLng?: number | null;
+      status?: EnumDeliveryRequestStatus | null;
+    },
+    current: {
+      pickupAddress: string;
+      pickupLat: number | null;
+      pickupLng: number | null;
+      status: EnumDeliveryRequestStatus;
+    } | null
+  ): Promise<void> {
+    if (!this.serviceAreaService) return; // fail-open (harness without GeoModule)
+
+    const status = data.status ?? current?.status;
+    if (
+      status &&
+      (DeliveryRequestService.AREA_TERMINAL_STATUSES.has(String(status)) ||
+        String(status) === "DRAFT")
+    ) {
+      return;
+    }
+
+    const address = String(
+      data.pickupAddress ?? current?.pickupAddress ?? ""
+    ).trim();
+    const addressChanged =
+      current != null &&
+      data.pickupAddress !== undefined &&
+      data.pickupAddress !== current.pickupAddress;
+    const lat =
+      data.pickupLat !== undefined
+        ? data.pickupLat
+        : addressChanged
+        ? null
+        : (current?.pickupLat ?? null);
+    const lng =
+      data.pickupLng !== undefined
+        ? data.pickupLng
+        : addressChanged
+        ? null
+        : (current?.pickupLng ?? null);
+    if (!address && (lat == null || lng == null)) return;
+
+    let inArea: boolean;
+    if (lat != null && lng != null) {
+      inArea = await this.serviceAreaService.isPointInArea(lat, lng);
+    } else {
+      inArea = await this.serviceAreaService.isAddressInArea(address);
+    }
+    if (!inArea) {
+      throw new BadRequestException(
+        "Pickup address is outside our service area. Drop-off can be anywhere in California, but pickup must be inside the zone we serve."
+      );
+    }
+  }
 }

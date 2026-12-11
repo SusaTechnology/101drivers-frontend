@@ -74,6 +74,10 @@ export class ServiceAreaService {
   private readonly logger = new Logger(ServiceAreaService.name);
   /** In-flight geocode dedupe: drivers sharing a zip share one API call. */
   private geocodeInFlight = new Map<string, Promise<{ lat: number; lng: number } | null>>();
+  /** Full-address geocode dedupe + tiny TTL cache: repeat edits of the
+   *  same address stay one API call / one geocode per 5 minutes. */
+  private addressGeoInFlight = new Map<string, Promise<{ lat: number; lng: number } | null>>();
+  private addressGeoCache = new Map<string, { lat: number; lng: number; expiresAt: number }>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -545,5 +549,108 @@ export class ServiceAreaService {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  // ── address-level evaluation (delivery create/update gate) ──────────
+
+  /**
+   * Street address → coordinates via the Google Geocoding API. Same
+   * self-contained call pattern as geocodeZip (kept local so this module
+   * stays dependency-free and can never tangle the delivery-logistics
+   * import graph into auth/driver/user modules). Full addresses are too
+   * varied for the DB zip cache — a small in-memory TTL cache plus
+   * in-flight dedupe keeps repeated edits cheap. Returns null on ANY
+   * failure (no key, HTTP error, timeout, unresolvable address) so
+   * callers can fail open.
+   */
+  async geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
+    const key = address.trim().toLowerCase();
+    if (!key) return null;
+
+    const cached = this.addressGeoCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return { lat: cached.lat, lng: cached.lng };
+    }
+
+    let pending = this.addressGeoInFlight.get(key);
+    if (!pending) {
+      pending = this.fetchGeocodeAddress(address).finally(() =>
+        this.addressGeoInFlight.delete(key),
+      );
+      this.addressGeoInFlight.set(key, pending);
+    }
+    const result = await pending;
+    if (result) {
+      if (this.addressGeoCache.size > 500) this.addressGeoCache.clear();
+      this.addressGeoCache.set(key, {
+        ...result,
+        expiresAt: Date.now() + 5 * 60_000,
+      });
+    }
+    return result;
+  }
+
+  private async fetchGeocodeAddress(
+    address: string
+  ): Promise<{ lat: number; lng: number } | null> {
+    const apiKey = this.configService.get<string>("GOOGLE_MAPS_API_KEY");
+    if (!apiKey) {
+      this.logger.warn(
+        "GOOGLE_MAPS_API_KEY not configured — service-area address cannot be geocoded; failing open.",
+      );
+      return null;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
+      url.searchParams.set("address", address);
+      url.searchParams.set("key", apiKey);
+      url.searchParams.set("region", "us");
+      url.searchParams.set("components", "country:US");
+
+      const response = await fetch(url.toString(), { signal: controller.signal });
+      if (!response.ok) {
+        this.logger.warn(`Address geocode HTTP ${response.status}`);
+        return null;
+      }
+      const data: {
+        status?: string;
+        results?: Array<{ geometry?: { location?: { lat: number; lng: number } } }>;
+      } = (await response.json()) as {
+        status?: string;
+        results?: Array<{ geometry?: { location?: { lat: number; lng: number } } }>;
+      };
+
+      const location = data.results?.[0]?.geometry?.location;
+      if (data.status !== "OK" || !location || typeof location.lat !== "number") {
+        this.logger.warn(`Address geocode ${data.status ?? "NO_RESULT"} — failing open`);
+        return null;
+      }
+
+      return { lat: location.lat, lng: location.lng };
+    } catch (e: any) {
+      this.logger.warn(`Address geocode failed: ${e?.message ?? e}`);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Is this street address inside the CURRENT admin-drawn service area?
+   * Geocodes on the fly and runs the shared point-in-polygon evaluator.
+   *
+   * Fail-open BY DESIGN (same contract as isPointInArea): an
+   * unresolvable address or a Google/infra outage answers true so
+   * dealer/admin creation flows can never be bricked by a geocode
+   * hiccup. The customer quote funnel stays strict — its addresses are
+   * Places-resolved before the polygon gate runs there.
+   */
+  async isAddressInArea(address: string): Promise<boolean> {
+    const geo = await this.geocodeAddress(address);
+    if (!geo) return true;
+    return this.isPointInArea(geo.lat, geo.lng);
   }
 }

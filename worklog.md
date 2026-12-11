@@ -3616,3 +3616,10 @@ Stage Summary:
 - FE: useServiceArea hook (check + polygon); homePage now validates pickup server-side (race-guarded, fail-open on transport errors, "Checking your pickup address…" hint, generic copy); RouteMap draws the admin polygon (same lime styling) instead of decorative districts when passed.
 - Fixes on the way: CheckPointBody declared after use broke module load for every spec importing delivery-logistics; analytics.service.spec prisma mock lacked analyticsEventRollup (6 failing tests from the retention commit) — now 11/11.
 - Builds FE+BE green, vitest 31/31, backend jest 33 failed (all pre-existing better-auth sweep fallout, verified against stashed baseline).
+
+## Task 94 — delivery create/update now gated on the service area
+- DeliveryRequestService.createDeliveryRequest + updateDeliveryRequest now run the shared pickup service-area gate (the single choke point behind REST + GraphQL; the orchestrator's two direct tx creates are DRAFT-only and skip by status policy).
+- Status-aware: DRAFT + terminal (COMPLETED/CLOSED/CANCELLED/EXPIRED/DISPUTED) skip; QUOTED/LISTED/BOOKED/ACTIVE validate. Update gate only fires when the payload touches pickup fields or publishes a bookable status — driver/lifecycle status churn stays free.
+- Coordinates win when sent; otherwise ServiceAreaService.geocodeAddress (new, self-contained, TTL cache + in-flight dedupe) via isAddressInArea — fail-open on geocode/infra failures; a CHANGED address never reuses stale stored coords.
+- deliveryRequest.module imports GeoModule (dependency-free, no cycles); injection is @Optional like the orchestrator precedent.
+- New spec deliveryRequest.service-area.spec.ts: 9/9. Full suite 33 failed / 538 passed — the same 33 pre-existing better-auth failures as the stashed baseline; zero regressions. BE build green.

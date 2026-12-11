@@ -17,6 +17,10 @@ import { SchedulingPolicyEngineModule } from "../domain/schedulingPolicy/schedul
 import { QuoteUsageLimitService } from "./quote-usage-limit.service";
 import { AnalyticsModule } from "../analytics/analytics.module";
 import { AppSettingModule } from "../appSetting/appSetting.module";
+// GeoModule supplies ServiceAreaService — the ONE admin-drawn polygon
+// evaluator, used by the pickup gate on create/update. GeoModule imports
+// nothing app-specific (by design), so no dependency cycle is possible.
+import { GeoModule } from "../geo/geo.module";
 
 @Module({
   imports: [
@@ -24,6 +28,7 @@ import { AppSettingModule } from "../appSetting/appSetting.module";
     // Product analytics (Task 72) — leaf module; DeliveryRequestService
     // records DELIVERY_CREATED via AnalyticsService.recordSafe().
     AnalyticsModule,
+    GeoModule,
     forwardRef(() => AuthModule),
     DeliveryLogisticsModule,
     forwardRef(() => GatewayModule),
