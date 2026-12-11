@@ -40,6 +40,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { Logger } from "@nestjs/common";
 import { TrackingGateway } from "../gateways/tracking.gateway";
 import { GoogleMapsService } from "./google-maps.service";
+import { ServiceAreaService } from "../geo/service-area.service";
 import { PricingEngineService } from "./pricing-engine.service";
 import { EmailVerificationService } from "../auth/email-verification/email-verification.service";
 import { PasswordService } from "../auth/password.service";
@@ -329,6 +330,11 @@ export class DeliveryRequestOrchestratorService {
     private readonly passwordService: PasswordService,
     private readonly notificationEventEngine: NotificationEventEngine,
     @Optional() @Inject(StripeService) private readonly stripeService?: StripeService,
+    // Optional so test harnesses that build this service without GeoModule
+    // keep working; the app module always provides it in production. When
+    // absent the pickup gate fails OPEN (see createQuotePreview).
+    @Optional() @Inject(ServiceAreaService)
+    private readonly serviceAreaService?: ServiceAreaService,
     @Optional() @Inject(forwardRef(() => TrackingGateway)) private readonly trackingGateway?: TrackingGateway,
     @Optional() @Inject(forwardRef(() => PostpaidBillingService)) private readonly postpaidBilling?: PostpaidBillingService,
   ) {
@@ -1269,6 +1275,25 @@ export class DeliveryRequestOrchestratorService {
     const pickupGeo = await this.mapsService.validateCaliforniaAddressOrThrow(
       input.pickupAddress
     );
+
+    // ── Service-area gate (pickup only) ──
+    // The admin-drawn polygon (Admin → Service Area) is the reference for
+    // WHERE we pick up. The landing page shows the same answer via the
+    // public check endpoint; THIS is the enforcing check — the client
+    // response can never widen what is bookable. Drop-off stays
+    // California-wide, matching the landing-page rule. Fail-open when the
+    // evaluator is unavailable so booking is never bricked by infra.
+    if (this.serviceAreaService) {
+      const pickupInArea = await this.serviceAreaService.isPointInArea(
+        pickupGeo.lat,
+        pickupGeo.lng
+      );
+      if (!pickupInArea) {
+        throw new BadRequestException(
+          "Pickup address is outside our service area. Drop-off can be anywhere in California, but pickup must be inside the zone we serve."
+        );
+      }
+    }
 
     const dropoffGeo = await this.mapsService.validateCaliforniaAddressOrThrow(
       input.dropoffAddress

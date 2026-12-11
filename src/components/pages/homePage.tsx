@@ -69,8 +69,7 @@ import { useJsApiLoader } from "@react-google-maps/api";
 import { GOOGLE_MAPS_LIBRARIES, GOOGLE_MAPS_SCRIPT_ID } from '@/lib/google-maps-config';
 import { useCreate, useDataQuery, isAuthenticated, getLastKnownRoles } from "@/lib/tanstack/dataQuery";
 import { toast } from "sonner";
-import { usePickupZones } from "@/hooks/usePickupZones";
-import { isInPickupZone } from "@/lib/geo-utils";
+import { useServiceAreaCheck, useServiceAreaPolygon } from "@/hooks/useServiceArea";
 import { getAdvertisedRateSummary } from "@/lib/pricing/home-quote";
 import {
   coerceQuoteUsage,
@@ -287,8 +286,20 @@ export default function LandingPage() {
   const [dealerLeadSuccess, setDealerLeadSuccess] = useState(false);
   const [investorLeadSuccess, setInvestorLeadSuccess] = useState(false);
 
-  // Fetch pickup zones (public endpoint)
-  const { zones } = usePickupZones();
+  // ── Service-area pickup check ──
+  // The admin-drawn polygon (Admin → Service Area) is THE reference for
+  // where we pick up. Google Places resolves the address to coordinates,
+  // then the server answers inside/outside against the CURRENT polygon —
+  // so when ops reshapes the zone, this check follows instantly (no
+  // copied coordinates, no stale client data). The quote endpoint
+  // re-checks server-side, so this pre-check is UX only.
+  const { checkServiceArea } = useServiceAreaCheck();
+  // The CURRENT admin-drawn ring for the map — the green area the visitor
+  // sees is exactly the area the booking gate enforces.
+  const { data: serviceAreaPolygon } = useServiceAreaPolygon();
+  const [pickupChecking, setPickupChecking] = useState(false);
+  // Race guard: only the LATEST address selection may accept/reject.
+  const pickupCheckSeqRef = useRef(0);
 
   // NOTE: the homepage JSON-LD blocks (which used sameAsProfiles) were
   // removed — the single Organization graph now lives in index.html with
@@ -328,7 +339,7 @@ export default function LandingPage() {
   // for a booked delivery is always recomputed server-side by the backend
   // pricing engine — the home-page number is an instant estimate only.
 
-  const handlePickupSelect = useCallback((place: google.maps.places.PlaceResult) => {
+  const handlePickupSelect = useCallback(async (place: google.maps.places.PlaceResult) => {
     setPickupError("");
     setPickupInZone(null);
     if (place.geometry?.location) {
@@ -336,26 +347,39 @@ export default function LandingPage() {
       const lng = place.geometry.location.lng();
       const address = place.formatted_address || '';
 
-      // Immediately check if pickup is inside a service zone
-      if (zones.length > 0) {
-        const { inZone } = isInPickupZone(lat, lng, zones);
-        if (!inZone) {
-          // Reject out-of-zone pickup immediately
-          setPickupAddress("");
-          setPickupCoords(null);
-          setPickupInZone(false);
-          setPickupError("This address is outside our Westside pickup zone.");
-          setDropoffAddress("");
-          setDropoffCoords(null);
-          setQuoteResult(null);
-          setDistance(null);
-          lastQuotedKeyRef.current = null;
-          routeVersionRef.current += 1;
-          toast.error("Outside service area", {
-            description: "Pickup must be inside our LA-area pickup zone. See the green area on the map.",
-          });
-          return;
-        }
+      // Ask the SERVER whether this point is inside the current
+      // admin-drawn service area. The address stays unset until the
+      // answer arrives (the auto-quote only fires once the pickup is
+      // accepted), and a stale response for an earlier selection is
+      // discarded by the sequence guard.
+      const seq = ++pickupCheckSeqRef.current;
+      setPickupChecking(true);
+      let inArea: boolean;
+      try {
+        const result = await checkServiceArea(lat, lng);
+        inArea = result?.inArea !== false; // fail-open on transport errors
+      } catch {
+        inArea = true; // fail-open: the quote endpoint re-checks server-side
+      }
+      setPickupChecking(false);
+      if (seq !== pickupCheckSeqRef.current) return; // newer selection won
+
+      if (!inArea) {
+        // Reject out-of-zone pickup
+        setPickupAddress("");
+        setPickupCoords(null);
+        setPickupInZone(false);
+        setPickupError("This address is outside our pickup zone.");
+        setDropoffAddress("");
+        setDropoffCoords(null);
+        setQuoteResult(null);
+        setDistance(null);
+        lastQuotedKeyRef.current = null;
+        routeVersionRef.current += 1;
+        toast.error("Outside service area", {
+          description: "Pickup must be inside the area we serve. Drop-off can be anywhere in California.",
+        });
+        return;
       }
 
       setPickupCoords({ lat, lng });
@@ -369,7 +393,7 @@ export default function LandingPage() {
       routeVersionRef.current += 1;
       console.log('Pickup address set:', address, 'Coords:', { lat, lng });
     }
-  }, [zones]);
+  }, [checkServiceArea]);
 
   const handleDropoffSelect = useCallback((place: google.maps.places.PlaceResult) => {
     setDropoffError("");
@@ -413,13 +437,9 @@ export default function LandingPage() {
     routeVersionRef.current += 1;
   }, []);
 
-  // Double-check zone after quote result (server-side validation)
-  useEffect(() => {
-    if (quoteResult && pickupCoords && zones.length > 0) {
-      const { inZone } = isInPickupZone(pickupCoords.lat, pickupCoords.lng, zones);
-      setPickupInZone(inZone);
-    }
-  }, [quoteResult, pickupCoords, zones]);
+  // NOTE: the old districts-based "double-check zone after quote" effect
+  // was removed — the pickup zone decision now comes from the server
+  // (admin-drawn polygon) at select time AND again at quote time.
 
   // ─── Cap-mirror updates (guest only) ──────────────────────────────
   // Single funnel for every place the server reports budget usage: the
@@ -1119,13 +1139,18 @@ export default function LandingPage() {
                       />
                     )}
                   </div>
+                  {pickupChecking && (
+                    <p className="text-xs mt-1 font-semibold text-slate-500 dark:text-slate-400">
+                      Checking your pickup address…
+                    </p>
+                  )}
                   {pickupError && (
                     <p className={cn(
                       "text-xs mt-1 font-semibold",
                       pickupInZone === false ? "text-red-600 bg-red-50 dark:bg-red-900/20 px-2 py-1 rounded-lg" : "text-red-500"
                     )}>
                       {pickupInZone === false
-                        ? "Must be in our Westside zone."
+                        ? "Must be in our service area."
                         : pickupError
                       }
                     </p>
@@ -1230,7 +1255,7 @@ export default function LandingPage() {
                   pickup={pickupCoords}
                   dropoff={dropoffCoords}
                   isLoaded={isLoaded}
-                  zones={zones}
+                  polygon={serviceAreaPolygon?.coords ?? null}
                   initialCenter={{ lat: 33.98, lng: -118.45 }}
                   initialZoom={12}
                   fitZonesBounds={!pickupCoords && !dropoffCoords}
@@ -1420,7 +1445,7 @@ export default function LandingPage() {
                       <div className="flex gap-2">
                         <AlertTriangle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
                         <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-normal">
-                          Pickup is outside our Westside zone. Service isn&apos;t available here yet.
+                          Pickup is outside our service area. Service isn&apos;t available here yet.
                         </p>
                       </div>
                     </div>

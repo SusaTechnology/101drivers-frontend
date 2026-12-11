@@ -205,6 +205,53 @@ export class ServiceAreaService {
    * can never break account creation — the driver simply stays gray and
    * the next evaluation (zip change / polygon save) fixes it.
    */
+  /**
+   * Is this point inside the CURRENT admin-drawn service area?
+   *
+   * The single shared evaluator for every pickup-zone decision: the
+   * landing-page address check (via the public controller) and the
+   * quote/booking gate both call THIS method, so ops only ever edits the
+   * ring in one place (the service-area page) and every consumer follows
+   * instantly — no copied coordinates, no drift.
+   *
+   * Fail-open BY DESIGN: if the polygon row or the DB is unreachable we
+   * log a warning and answer true so booking can never be bricked by an
+   * infra hiccup. The polygon itself auto-reseeds to the day-one ring if
+   * the row is missing (see getPolygon), so a missing row still yields a
+   * decisive answer.
+   */
+  async isPointInArea(lat: number, lng: number): Promise<boolean> {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+    try {
+      const polygon = await this.getPolygon();
+      if (!polygon?.coords?.length) return true;
+      return pointInPolygon([lat, lng], polygon.coords);
+    } catch (err: any) {
+      this.logger.warn(
+        `Service-area check failed (fail-open): ${err?.message ?? String(err)}`
+      );
+      return true;
+    }
+  }
+
+  /** Same evaluation, with the shape echoed for map rendering. */
+  async checkPointInArea(lat: number, lng: number): Promise<{
+    inArea: boolean;
+    polygon: PolygonDto;
+  }> {
+    const inArea = await this.isPointInArea(lat, lng);
+    let polygon: PolygonDto;
+    try {
+      polygon = await this.getPolygon();
+    } catch {
+      polygon = {
+        name: LA_METRO_SERVICE_AREA_NAME,
+        coords: LA_METRO_SERVICE_AREA_POLYGON,
+      };
+    }
+    return { inArea, polygon };
+  }
+
   async evaluateDriverByZip(input: DriverEvaluationInput): Promise<DriverEvaluationResult> {
     const zip = normalizeServiceAreaZip(input.zipRaw);
 

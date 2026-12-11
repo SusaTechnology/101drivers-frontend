@@ -1,6 +1,7 @@
 import { Module, forwardRef } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { PrismaModule } from "../prisma/prisma.module";
+import { GeoModule } from "../geo/geo.module";
 import { GatewayModule } from "../gateways/gateway.module";
 import { PostpaidBillingModule } from "../postpaidBilling/postpaidBilling.module";
 import { ReferralModule } from "../referral/referral.module";
@@ -27,6 +28,10 @@ import { DeliveryClosePenaltyEngine } from "src/domain/deliveryRequest/deliveryC
   imports: [
     ConfigModule,
     PrismaModule,
+    // GeoModule supplies ServiceAreaService — the ONE admin-drawn polygon
+    // evaluator, used by the quote/booking pickup gate. GeoModule imports
+    // nothing app-specific (by design), so no dependency cycle is possible.
+    GeoModule,
     forwardRef(() => GatewayModule),
     // PostpaidBillingModule is imported so DeliveryLifecycleService can
     // inject PostpaidBillingService and call reportUsageToStripe() at

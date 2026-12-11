@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { PrismaModule } from "../prisma/prisma.module";
 import { ServiceAreaController } from "./service-area.controller";
+import { ServiceAreaPublicController } from "./service-area.public.controller";
 import { ServiceAreaService } from "./service-area.service";
 
 /**
@@ -12,7 +13,7 @@ import { ServiceAreaService } from "./service-area.service";
  */
 @Module({
   imports: [ConfigModule, PrismaModule],
-  controllers: [ServiceAreaController],
+  controllers: [ServiceAreaController, ServiceAreaPublicController],
   providers: [ServiceAreaService],
   exports: [ServiceAreaService],
 })

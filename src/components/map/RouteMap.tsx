@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
-import { GoogleMap, Marker, DirectionsRenderer } from '@react-google-maps/api';
+import { GoogleMap, Marker, DirectionsRenderer, Polygon } from '@react-google-maps/api';
 import PickupZoneOverlay from './PickupZoneOverlay';
 import carSvgRaw from '@/assets/car.svg?raw';
 
@@ -90,6 +90,13 @@ interface RouteMapProps {
   onLoad?: (map: google.maps.Map) => void;
   zones?: any[];
   /**
+   * The admin-drawn service-area ring as ordered [lat, lng] pairs — the
+   * ACTUAL pickup gate (Admin → Service Area). When provided it is drawn
+   * instead of the decorative district shapes, so the green area the
+   * visitor sees is exactly the area the booking gate enforces.
+   */
+  polygon?: [number, number][] | null;
+  /**
    * Set to true if you want to display alternative routes (only used when directionsResult is not provided).
    */
   showAlternatives?: boolean;
@@ -156,6 +163,7 @@ export default function RouteMap({
   isLoaded,
   onLoad,
   zones,
+  polygon,
   showAlternatives = false,
   points = [],
   mapType = 'roadmap',
@@ -482,12 +490,20 @@ export default function RouteMap({
 
   // Auto-fit map to service district zones when they load
   useEffect(() => {
-    if (!map || !fitZonesBounds || !zones || zones.length === 0) return;
+    const hasPolygon = !!polygon && polygon.length >= 3;
+    if (!map || !fitZonesBounds || ((!zones || zones.length === 0) && !hasPolygon)) return;
     // Only defer to directions — show zones alongside pickup/dropoff markers
     if (directions) return;
 
     const bounds = new google.maps.LatLngBounds();
     let hasCoords = false;
+
+    if (hasPolygon) {
+      polygon!.forEach(([lat, lng]) => {
+        bounds.extend({ lat, lng });
+        hasCoords = true;
+      });
+    }
 
     zones.forEach((zone: any) => {
       try {
@@ -515,7 +531,7 @@ export default function RouteMap({
       const padH = Math.round(w * 0.08); // 8% horizontal padding
       map.fitBounds(bounds, { top: padV, right: padH, bottom: padV, left: padH });
     }
-  }, [map, fitZonesBounds, zones, directions]);
+  }, [map, fitZonesBounds, zones, polygon, directions]);
 
   // Draw historical points as a polyline with a distinct color
   useEffect(() => {
@@ -610,7 +626,20 @@ export default function RouteMap({
       )}
 
       {/* Pickup zone overlay polygons */}
-      {zones && zones.length > 0 && <PickupZoneOverlay zones={zones} />}
+      {polygon && polygon.length >= 3 && (
+        <Polygon
+          path={polygon.map(([lat, lng]) => ({ lat, lng }))}
+          options={{
+            fillColor: '#39FF14',
+            fillOpacity: 0.18,
+            strokeColor: '#39FF14',
+            strokeOpacity: 0.9,
+            strokeWeight: 2,
+            clickable: false,
+          }}
+        />
+      )}
+      {!polygon && zones && zones.length > 0 && <PickupZoneOverlay zones={zones} />}
 
       {/* Re-center button (follow-driver mode) — appears when user drags away */}
       {followDriver && showRecenter && (

@@ -20,6 +20,14 @@ describe("AnalyticsService", () => {
       count: jest.Mock;
       groupBy: jest.Mock;
     };
+    analyticsEventRollup: {
+      findMany: jest.Mock;
+      groupBy: jest.Mock;
+      aggregate: jest.Mock;
+      count: jest.Mock;
+      upsert: jest.Mock;
+      update: jest.Mock;
+    };
     $queryRaw: jest.Mock;
   };
 
@@ -30,6 +38,17 @@ describe("AnalyticsService", () => {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
         groupBy: jest.fn().mockResolvedValue([]),
+      },
+      // Retention rollup delegate — the dashboard reads merge rollup rows
+      // into live counts, so every read-path test needs the (empty)
+      // delegate present even though these tests have no purged rows.
+      analyticsEventRollup: {
+        findMany: jest.fn().mockResolvedValue([]),
+        groupBy: jest.fn().mockResolvedValue([]),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { visits: 0 } }),
+        count: jest.fn().mockResolvedValue(0),
+        upsert: jest.fn().mockResolvedValue({}),
+        update: jest.fn().mockResolvedValue({}),
       },
       $queryRaw: jest.fn().mockResolvedValue([]),
     };
