@@ -1,5 +1,15 @@
 //@ts-nocheck
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+// SoCal-wide autocomplete bounds — the drop-off footprint, and the
+// pickup fallback until the admin polygon loads. Wide enough to never
+// block a valid CA address.
+const SOCAL_BOUNDS: google.maps.LatLngBoundsLiteral = {
+  north: 35.2,
+  south: 32.5,
+  east: -114.8,
+  west: -120.8,
+};
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -297,6 +307,27 @@ export default function LandingPage() {
   // The CURRENT admin-drawn ring for the map — the green area the visitor
   // sees is exactly the area the booking gate enforces.
   const { data: serviceAreaPolygon } = useServiceAreaPolygon();
+
+  // The pickup field's autocomplete bounds = the bounding box of the
+  // CURRENT admin service area, so what the visitor can type always
+  // matches the zone the map shows and the server enforces. (This used
+  // to be a hardcoded Westside-only box that rejected Van Nuys and
+  // Torrance with a misleading "outside California" error before the
+  // server zone check could even run.) The bbox is only a pre-filter —
+  // the server zone check in handlePickupSelect is still the real gate
+  // for bbox corners that fall outside the polygon itself.
+  const pickupBounds = useMemo<google.maps.LatLngBoundsLiteral>(() => {
+    const coords = serviceAreaPolygon?.coords;
+    if (!coords || coords.length < 3) return SOCAL_BOUNDS;
+    const lats = coords.map((c) => c[0]);
+    const lngs = coords.map((c) => c[1]);
+    return {
+      north: Math.max(...lats),
+      south: Math.min(...lats),
+      east: Math.max(...lngs),
+      west: Math.min(...lngs),
+    };
+  }, [serviceAreaPolygon]);
   const [pickupChecking, setPickupChecking] = useState(false);
   // Race guard: only the LATEST address selection may accept/reject.
   const pickupCheckSeqRef = useRef(0);
@@ -486,7 +517,7 @@ export default function LandingPage() {
     }
     // Block if pickup is already confirmed out of zone
     if (pickupInZone === false) {
-      setPickupError("This address is outside our Westside pickup zone.");
+      setPickupError("This address is outside our pickup zone.");
       return;
     }
     // Clear any previous errors
@@ -1100,30 +1131,26 @@ export default function LandingPage() {
                       onPlaceSelect={handlePickupSelect}
                       onClear={handlePickupClear}
                       onReject={() => {
-                        // Address was outside the configured bounds — tell the user
-                        // WHY the field was cleared so they know to enter a CA address.
+                        // Address was outside the pickup zone's bounds — tell the
+                        // user WHY the field was cleared. It is NOT a California
+                        // problem: this box is the admin service area.
                         setPickupAddress("");
                         setPickupCoords(null);
                         setPickupInZone(false);
-                        setPickupError("This address is outside California. Please enter a pickup address inside CA.");
+                        setPickupError("This address is outside our pickup zone. Please choose an address inside the green area on the map.");
                         setDistance(null);
                         setQuoteResult(null);
                         lastQuotedKeyRef.current = null;
                         routeVersionRef.current += 1;
-                        toast.error("Outside California", {
-                          description: "Pickup must be inside California. Please enter a CA address.",
+                        toast.error("Outside pickup area", {
+                          description: "Pickup must be inside our service area — the green zone on the map. Drop-off can be anywhere in California.",
                         });
                       }}
                       placeholder="Enter address in pickup area"
                       isLoaded={isLoaded}
                       icon={<Target className="h-4 w-4 text-slate-400" />}
                       strictBounds={true}
-                      bounds={{
-                        north: 34.050,
-                        south: 33.930,
-                        east: -118.350,
-                        west: -118.520,
-                      }}
+                      bounds={pickupBounds}
                       disabled={!deliveryType}
                     />
                     {/* No type chosen yet → the input itself is disabled (a
@@ -1187,12 +1214,7 @@ export default function LandingPage() {
                       isLoaded={isLoaded}
                       icon={<Flag className="h-4 w-4 text-slate-400" />}
                       strictBounds={true}
-                      bounds={{
-                        north: 35.2,
-                        south: 32.5,
-                        east: -114.8,
-                        west: -120.8,
-                      }}
+                      bounds={pickupBounds}
                       disabled={!deliveryType}
                     />
                     {/* Same guidance as the pickup field — tap without a
