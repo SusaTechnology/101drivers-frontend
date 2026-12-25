@@ -4,6 +4,7 @@ import {
   BadRequestException,
   Logger,
   Inject,
+  Optional,
   forwardRef,
 } from "@nestjs/common";
 import { Request, Response } from "express";
@@ -24,6 +25,7 @@ import { ForgotPasswordDto } from "./dto/ForgotPassword.dto";
 import { ResetPasswordDto } from "./dto/ResetPassword.dto";
 import { NotificationEventEngine } from "../domain/notificationEvent/notificationEvent.engine";
 import { MailService } from "src/common/mail/mail.service";
+import { OpsNotificationService } from "src/common/mail/ops-notification.service";
 import { AppEventsService, APP_EVENT } from "../common/appEvents/appEvents.service";
 import { clientIpFromRequest } from "../common/rate-limit/rate-limit.service";
 import { AnalyticsService } from "../analytics/analytics.service";
@@ -107,6 +109,13 @@ export class AuthService {
     // Product analytics (Task 72) — recordSafe never throws; a ledger
     // failure can never fail an auth flow.
     private readonly analytics: AnalyticsService,
+    // Ops notifications (new signups / driver applications → info@+sisu@).
+    // Optional so test harnesses that build AuthService manually keep
+    // working; MailModule provides it in production. All notify* methods
+    // are fire-and-forget and never throw. (Kept last so the required
+    // params above never follow an optional one.)
+    @Optional() @Inject(OpsNotificationService)
+    private readonly opsNotifications?: OpsNotificationService,
   ) {}
 
   private normalizeIdentifier(identifier: string): string {
@@ -717,6 +726,17 @@ export class AuthService {
       }
     }
 
+    // Ops notification — instant email to info@/sisu@ for every new
+    // independent driver application. Fire-and-forget: never blocks,
+    // never fails the signup.
+    void this.opsNotifications?.notifyNewDriverApplication({
+      name: dto.fullName,
+      email: normalizedEmail,
+      phone: dto.phone ?? null,
+      city: dto.city ?? null,
+      zip: dto.homeArea ?? null,
+    });
+
     // Send confirmation email to driver after successful sign-up
     // Outside the transaction — non-blocking. If email send fails, the
     // driver account is still created; we just log the error.
@@ -1067,6 +1087,15 @@ export class AuthService {
       // Ping admin surfaces (Users-page stat cards) — new private customer.
       this.appEvents.emit(APP_EVENT.USER_STATS_CHANGED);
 
+      // Ops notification — instant email to info@/sisu@ for every new
+      // customer signup. Fire-and-forget: never blocks, never fails.
+      void this.opsNotifications?.notifyNewCustomerSignup({
+        kind: "private",
+        name: dto.fullName || null,
+        email: normalizedEmail,
+        phone: dto.contactPhone ?? dto.phone ?? null,
+      });
+
       // Product analytics: private-customer registration completed via the
       // two-step OTP flow (Task 72).
       this.analytics.recordSafe({
@@ -1174,6 +1203,15 @@ export class AuthService {
     // Ping admin surfaces (Users-page stat cards) — new private customer
     // (legacy full-payload path).
     this.appEvents.emit(APP_EVENT.USER_STATS_CHANGED);
+
+    // Ops notification — instant email to info@/sisu@ for every new
+    // customer signup (legacy path). Fire-and-forget: never blocks.
+    void this.opsNotifications?.notifyNewCustomerSignup({
+      kind: "private",
+      name: dto.fullName || null,
+      email: normalizedEmail,
+      phone: userPhone ?? null,
+    });
 
     // Product analytics: private-customer registration completed via the
     // legacy full-payload path (Task 72).
@@ -1439,6 +1477,16 @@ export class AuthService {
 
     // Ping admin surfaces (Users-page stat cards) — new business customer.
     this.appEvents.emit(APP_EVENT.USER_STATS_CHANGED);
+
+    // Ops notification — instant email to info@/sisu@ for every new
+    // customer signup. Fire-and-forget: never blocks, never fails.
+    void this.opsNotifications?.notifyNewCustomerSignup({
+      kind: "business",
+      name: dto.contactName || dto.fullName || null,
+      company: dto.businessName || null,
+      email: normalizedEmail,
+      phone: dto.contactPhone || dto.businessPhone || userPhone || null,
+    });
 
     // Product analytics: business-customer registration completed (Task 72).
     this.analytics.recordSafe({

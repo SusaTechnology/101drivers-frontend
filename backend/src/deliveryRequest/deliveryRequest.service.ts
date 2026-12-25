@@ -33,6 +33,7 @@ import {
 
 import { PrismaService } from "../prisma/prisma.service";
 import { AnalyticsService } from "../analytics/analytics.service";
+import { OpsNotificationService } from "../common/mail/ops-notification.service";
 import { DeliveryRequestServiceBase } from "./base/deliveryRequest.service.base";
 import { ServiceAreaService } from "../geo/service-area.service";
 import { DeliveryRequestDomain } from "../domain/deliveryRequest/deliveryRequest.domain";
@@ -86,6 +87,13 @@ constructor(
   // throws; a ledger failure can never fail a creation.
   private readonly analytics: AnalyticsService,
 
+  // Ops notifications (new delivery requests → info@+sisu@). Optional so
+  // test harnesses that build this service manually keep working;
+  // MailModule provides it in production. All notify* methods are
+  // fire-and-forget and never throw.
+  @Optional() @Inject(OpsNotificationService)
+  private readonly opsNotifications?: OpsNotificationService,
+
   // Optional so test harnesses that build this service without
   // GeoModule keep working; deliveryRequest.module imports GeoModule
   // so production always provides it. When absent the gate fails
@@ -129,6 +137,22 @@ async createDeliveryRequest(
     ...args,
     data: normalizedData,
   });
+
+  // Ops notification — instant email to info@/sisu@ for every new
+  // delivery request born through the generic create (admin/legacy
+  // paths). Drafts are not new requests — skip them. Fire-and-forget.
+  const createdStatus = String((created as any)?.status ?? "").toUpperCase();
+  if (createdStatus && createdStatus !== "DRAFT") {
+    void this.opsNotifications?.notifyNewDeliveryRequest({
+      deliveryId: (created as any).id,
+      status: createdStatus,
+      pickup: (created as any).pickupAddress ?? null,
+      dropoff: (created as any).dropoffAddress ?? null,
+      pickupWindowStart: (created as any).pickupWindowStart ?? null,
+      dropoffWindowStart: (created as any).dropoffWindowStart ?? null,
+      customerId: (created as any).customerId ?? null,
+    });
+  }
 
   return this.domain.findUnique({ id: created.id });
 }
@@ -209,6 +233,18 @@ async createQuotePreview(input: CreateQuotePreviewInput): Promise<any> {
       },
     });
 
+    // Ops notification — instant email to info@/sisu@ for every new
+    // delivery request. Fire-and-forget: never blocks, never fails.
+    void this.opsNotifications?.notifyNewDeliveryRequest({
+      deliveryId: created.id,
+      status: (delivery as any)?.status ?? null,
+      pickup: (delivery as any)?.pickupAddress ?? null,
+      dropoff: (delivery as any)?.dropoffAddress ?? null,
+      pickupWindowStart: (delivery as any)?.pickupWindowStart ?? null,
+      dropoffWindowStart: (delivery as any)?.dropoffWindowStart ?? null,
+      customerId: (delivery as any)?.customerId ?? null,
+    });
+
     return delivery;
   }
 
@@ -238,6 +274,19 @@ async createQuotePreview(input: CreateQuotePreviewInput): Promise<any> {
         source: "draft-promotion",
         customerId: (delivery as any)?.customerId ?? null,
       },
+    });
+
+    // Ops notification — instant email to info@/sisu@ for every new
+    // delivery request (draft promotion = the moment it becomes one).
+    // Fire-and-forget: never blocks, never fails.
+    void this.opsNotifications?.notifyNewDeliveryRequest({
+      deliveryId: promoted.id,
+      status: (delivery as any)?.status ?? null,
+      pickup: (delivery as any)?.pickupAddress ?? null,
+      dropoff: (delivery as any)?.dropoffAddress ?? null,
+      pickupWindowStart: (delivery as any)?.pickupWindowStart ?? null,
+      dropoffWindowStart: (delivery as any)?.dropoffWindowStart ?? null,
+      customerId: (delivery as any)?.customerId ?? null,
     });
 
     return delivery;
@@ -305,6 +354,19 @@ async createQuotePreview(input: CreateQuotePreviewInput): Promise<any> {
         source: "individual",
         customerId: (delivery as any)?.customerId ?? null,
       },
+    });
+
+    // Ops notification — instant email to info@/sisu@ for every new
+    // delivery request (individual funnel). Fire-and-forget.
+    void this.opsNotifications?.notifyNewDeliveryRequest({
+      deliveryId: result.deliveryId,
+      status: (delivery as any)?.status ?? null,
+      pickup: (delivery as any)?.pickupAddress ?? null,
+      dropoff: (delivery as any)?.dropoffAddress ?? null,
+      pickupWindowStart: (delivery as any)?.pickupWindowStart ?? null,
+      dropoffWindowStart: (delivery as any)?.dropoffWindowStart ?? null,
+      customerId: (delivery as any)?.customerId ?? null,
+      customerName: input.customerName ?? null,
     });
 
     return {
