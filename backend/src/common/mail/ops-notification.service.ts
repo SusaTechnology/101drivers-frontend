@@ -2,20 +2,29 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import { MailService } from "./mail.service";
+import { WhatsAppService } from "./whatsapp.service";
+import {
+  OPS_NOTIFICATION_DEFAULTS,
+  OPS_NOTIFICATION_ENV_KEYS,
+  normalizeWhatsappPhone,
+} from "./ops-notification.config";
 import { PrismaService } from "../../prisma/prisma.service";
 
 /**
- * Instant ops notifications.
+ * Centralized instant ops notifications — ONE dispatcher, TWO channels.
  *
  * Every NEW customer signup, NEW delivery request and NEW independent
- * driver application triggers one email to the ops inbox pair
- * (info@101drivers.com + sisu@101drivers.com by default — override with
- * OPS_NOTIFY_EMAILS="a@example.com,b@example.com").
+ * driver application triggers one notification that fans out to:
+ *   • EMAIL     → ops inbox pair (info@101drivers.com + sisu@101drivers.com)
+ *   • WHATSAPP  → the ops phone (+14243132168)
+ * Recipients (both channels) live in ONE place: ops-notification.config.ts
+ * (overridable via OPS_NOTIFY_EMAILS / OPS_NOTIFY_WHATSAPP env vars).
  *
  * Contract: every notify*() method is FIRE-AND-FORGET. It never throws
- * and callers never await it — a failed or unconfigured ops email must
- * never delay or break a signup/booking. SMTP not configured → logged
- * and skipped (same contract as MailService).
+ * and callers never await it — a failed or unconfigured channel (SMTP or
+ * WhatsApp) must never delay or break a signup/booking. A channel that is
+ * not configured is logged and skipped; a channel failure never affects
+ * the other channel.
  */
 
 /** One body row: [label, value] — null/undefined/"" rows are dropped. */
@@ -41,21 +50,27 @@ const LA_TIME = new Intl.DateTimeFormat("en-US", {
 export class OpsNotificationService {
   private readonly logger = new Logger(OpsNotificationService.name);
   private readonly recipients: string[];
+  private readonly whatsappTo: string;
 
   constructor(
     private readonly configService: ConfigService,
     private readonly mailService: MailService,
+    private readonly whatsappService: WhatsAppService,
     private readonly prisma: PrismaService
   ) {
-    const raw =
-      this.configService.get<string>("OPS_NOTIFY_EMAILS") ??
-      "info@101drivers.com, sisu@101drivers.com";
-    this.recipients = raw
+    this.recipients = (
+      this.configService.get<string>(OPS_NOTIFICATION_ENV_KEYS.emails) ??
+      OPS_NOTIFICATION_DEFAULTS.emails
+    )
       .split(",")
       .map((part) => part.trim())
       .filter(Boolean);
+    this.whatsappTo = normalizeWhatsappPhone(
+      this.configService.get<string>(OPS_NOTIFICATION_ENV_KEYS.whatsapp) ??
+        OPS_NOTIFICATION_DEFAULTS.whatsapp
+    );
     this.logger.log(
-      `Ops notifications will be sent to: ${this.recipients.join(", ")}`
+      `Ops notifications → email: ${this.recipients.join(", ")} | whatsapp: ${this.whatsappTo}`
     );
   }
 
@@ -67,42 +82,86 @@ export class OpsNotificationService {
     return `${LA_TIME.format(d)} PT`;
   }
 
-  /** Build + queue one ops email. Never throws. */
+  /**
+   * Dispatch ONE ops notification to BOTH channels from a single place.
+   * Email and WhatsApp are independent: a failure (or missing config) in
+   * one never touches the other, and neither can throw out of queue().
+   */
   private queue(subject: string, rows: DetailRow[]): void {
-    if (!this.mailService.isConfigured) {
-      this.logger.warn(
-        `Ops notification skipped (SMTP not configured): "${subject}"`
-      );
-      return;
-    }
     const present = rows.filter(
       ([, v]) => v !== null && v !== undefined && String(v).trim() !== ""
     );
     const text = present.map(([k, v]) => `${k}: ${v}`).join("\n");
-    const html = `
-      <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #111; max-width: 640px; margin: 0 auto;">
-        <h2 style="font-size: 18px; margin: 0 0 12px;">${escapeHtml(subject)}</h2>
-        <table style="border-collapse: collapse; width: 100%;">
-          ${present
-            .map(
-              ([k, v]) => `
-            <tr>
-              <td style="border: 1px solid #e2e2e2; padding: 6px 10px; background: #f6f6f6; font-weight: bold; width: 180px;">${escapeHtml(k)}</td>
-              <td style="border: 1px solid #e2e2e2; padding: 6px 10px;">${escapeHtml(String(v))}</td>
-            </tr>`
-            )
-            .join("")}
-        </table>
-      </div>
-    `;
-    this.mailService
-      .sendMail({ to: this.recipients.join(", "), subject, text, html })
-      .then(() => this.logger.log(`Ops notification sent: "${subject}"`))
-      .catch((err: any) =>
-        this.logger.warn(
-          `Ops notification failed: "${subject}" — ${err?.message ?? err}`
-        )
+
+    // ── Channel 1: email → ops inbox pair ────────────────────────────
+    if (!this.mailService.isConfigured) {
+      this.logger.warn(
+        `Ops notification skipped (SMTP not configured): "${subject}"`
       );
+    } else {
+      const html = `
+        <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #111; max-width: 640px; margin: 0 auto;">
+          <h2 style="font-size: 18px; margin: 0 0 12px;">${escapeHtml(subject)}</h2>
+          <table style="border-collapse: collapse; width: 100%;">
+            ${present
+              .map(
+                ([k, v]) => `
+              <tr>
+                <td style="border: 1px solid #e2e2e2; padding: 6px 10px; background: #f6f6f6; font-weight: bold; width: 180px;">${escapeHtml(k)}</td>
+                <td style="border: 1px solid #e2e2e2; padding: 6px 10px;">${escapeHtml(String(v))}</td>
+              </tr>`
+              )
+              .join("")}
+          </table>
+        </div>
+      `;
+      // Belt-and-braces: a channel implementation that throws
+      // synchronously (bad SDK, stub) can never escape into the caller.
+      try {
+        this.mailService
+          .sendMail({ to: this.recipients.join(", "), subject, text, html })
+          .then(() => this.logger.log(`Ops email sent: "${subject}"`))
+          .catch((err: any) =>
+            this.logger.warn(
+              `Ops email failed: "${subject}" — ${err?.message ?? err}`
+            )
+          );
+      } catch (err: any) {
+        this.logger.warn(
+          `Ops email failed: "${subject}" — ${err?.message ?? err}`
+        );
+      }
+    }
+
+    // ── Channel 2: WhatsApp → ops phone ─────────────────────────────
+    if (!this.whatsappTo) {
+      this.logger.warn(
+        `Ops notification skipped (no WhatsApp recipient): "${subject}"`
+      );
+      return;
+    }
+    if (!this.whatsappService.isConfigured) {
+      this.logger.warn(
+        `Ops notification skipped (WhatsApp not configured): "${subject}"`
+      );
+      return;
+    }
+    // WhatsApp body = headline + the same plain-text rows.
+    const waBody = `*${subject}*\n\n${text}`;
+    try {
+      this.whatsappService
+        .sendText(this.whatsappTo, waBody)
+        .then(() => this.logger.log(`Ops WhatsApp sent: "${subject}"`))
+        .catch((err: any) =>
+          this.logger.warn(
+            `Ops WhatsApp failed: "${subject}" — ${err?.message ?? err}`
+          )
+        );
+    } catch (err: any) {
+      this.logger.warn(
+        `Ops WhatsApp failed: "${subject}" — ${err?.message ?? err}`
+      );
+    }
   }
 
   /** New customer signup (private or business/dealer). */

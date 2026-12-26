@@ -13,6 +13,7 @@ import { ConfigService } from "@nestjs/config";
 
 import { MailService } from "./mail.service";
 import { OpsNotificationService } from "./ops-notification.service";
+import { WhatsAppService } from "./whatsapp.service";
 import { PrismaService } from "../../prisma/prisma.service";
 
 /** Flush fire-and-forget promises (queue() runs off the hot path). */
@@ -24,18 +25,30 @@ type BuildOpts = {
   customer?: any;
   customerError?: Error;
   overrideEmails?: string;
+  overrideWhatsApp?: string;
+  waConfigured?: boolean;
+  sendText?: jest.Mock;
 };
 
 const buildOps = (opts: BuildOpts = {}) => {
   const config = {
     get: jest.fn((key: string) =>
-      key === "OPS_NOTIFY_EMAILS" ? opts.overrideEmails : undefined
+      key === "OPS_NOTIFY_EMAILS"
+        ? opts.overrideEmails
+        : key === "OPS_NOTIFY_WHATSAPP"
+          ? opts.overrideWhatsApp
+          : undefined
     ),
   };
   const mail = {
     isConfigured: opts.configured ?? true,
     sendMail:
       opts.sendMail ?? jest.fn().mockResolvedValue(undefined),
+  };
+  const wa = {
+    isConfigured: opts.waConfigured ?? true,
+    sendText:
+      opts.sendText ?? jest.fn().mockResolvedValue(undefined),
   };
   const prisma = {
     customer: {
@@ -49,15 +62,16 @@ const buildOps = (opts: BuildOpts = {}) => {
   const ops = new OpsNotificationService(
     config as unknown as ConfigService,
     mail as unknown as MailService,
+    wa as unknown as WhatsAppService,
     prisma as unknown as PrismaService
   );
-  return { ops, mail, prisma };
+  return { ops, mail, wa, prisma };
 };
 
 describe("OpsNotificationService", () => {
   describe("recipients", () => {
-    it("sends ONE email to both default inboxes (info@ + sisu@)", async () => {
-      const { ops, mail } = buildOps();
+    it("sends ONE email to both default inboxes AND one WhatsApp to the ops phone", async () => {
+      const { ops, mail, wa } = buildOps();
 
       ops.notifyNewCustomerSignup({
         kind: "private",
@@ -70,6 +84,21 @@ describe("OpsNotificationService", () => {
       expect(mail.sendMail.mock.calls[0][0].to).toBe(
         "info@101drivers.com, sisu@101drivers.com"
       );
+      // WhatsApp channel fires alongside — same event, same dispatch.
+      expect(wa.sendText).toHaveBeenCalledTimes(1);
+      expect(wa.sendText.mock.calls[0][0]).toBe("+14243132168");
+    });
+
+    it("honours the OPS_NOTIFY_WHATSAPP override (normalized to E.164)", async () => {
+      const { ops, wa } = buildOps({
+        overrideWhatsApp: "+1 (424) 555-0000",
+      });
+
+      ops.notifyNewCustomerSignup({ kind: "private", name: "X" });
+      await flush();
+
+      expect(wa.sendText).toHaveBeenCalledTimes(1);
+      expect(wa.sendText.mock.calls[0][0]).toBe("+14245550000");
     });
 
     it("honours the OPS_NOTIFY_EMAILS override (trimmed, comma-split)", async () => {
@@ -84,6 +113,60 @@ describe("OpsNotificationService", () => {
       expect(mail.sendMail.mock.calls[0][0].to).toBe(
         "ops1@example.com, ops2@example.com"
       );
+    });
+  });
+
+  describe("whatsapp channel", () => {
+    it("WhatsApp body = bold headline + the same detail rows", async () => {
+      const { ops, wa } = buildOps();
+
+      ops.notifyNewDriverApplication({
+        name: "Chris Driver",
+        email: "chris@example.com",
+        zip: "90012",
+      });
+      await flush();
+
+      const [to, body] = wa.sendText.mock.calls[0];
+      expect(to).toBe("+14243132168");
+      expect(body).toContain("*New independent driver application — Chris Driver*");
+      expect(body).toContain("Name: Chris Driver");
+      expect(body).toContain("Home ZIP: 90012");
+      expect(body).toContain("Applied at:");
+    });
+
+    it("WhatsApp failing (rejected OR sync-throwing) never affects email or throws", async () => {
+      const sendText = jest
+        .fn()
+        .mockRejectedValue(new Error("WhatsApp API down"));
+      const { ops, mail } = buildOps({ sendText });
+
+      expect(() =>
+        ops.notifyNewCustomerSignup({ kind: "business", name: "X" })
+      ).not.toThrow();
+      await flush();
+
+      // Email channel went out untouched.
+      expect(mail.sendMail).toHaveBeenCalledTimes(1);
+
+      // And a badly-behaved channel that throws synchronously is contained.
+      const syncThrow = jest.fn(() => {
+        throw new Error("sync boom");
+      });
+      const { ops: ops2 } = buildOps({ sendText: syncThrow as any });
+      expect(() =>
+        ops2.notifyNewCustomerSignup({ kind: "private", name: "Y" })
+      ).not.toThrow();
+    });
+
+    it("WhatsApp not configured → skipped, email still sent", async () => {
+      const { ops, mail, wa } = buildOps({ waConfigured: false });
+
+      ops.notifyNewCustomerSignup({ kind: "private", name: "X" });
+      await flush();
+
+      expect(wa.sendText).not.toHaveBeenCalled();
+      expect(mail.sendMail).toHaveBeenCalledTimes(1);
     });
   });
 

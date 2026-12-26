@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { AdminGateModule } from "../../admin-gate/admin-gate.module";
 import { MailService } from "./mail.service";
 import { OpsNotificationService } from "./ops-notification.service";
+import { WhatsAppService } from "./whatsapp.service";
 
 // AdminGateModule (leaf) supplies the month-derived gate key that the
 // admin invite email appends to its setup link.
@@ -19,7 +20,7 @@ import { OpsNotificationService } from "./ops-notification.service";
 // MailModule — the same pattern the feature modules already rely on.
 @Module({
   imports: [ConfigModule, AdminGateModule],
-  providers: [MailService, OpsNotificationService],
-  exports: [MailService, OpsNotificationService, AdminGateModule],
+  providers: [MailService, WhatsAppService, OpsNotificationService],
+  exports: [MailService, WhatsAppService, OpsNotificationService, AdminGateModule],
 })
 export class MailModule {}

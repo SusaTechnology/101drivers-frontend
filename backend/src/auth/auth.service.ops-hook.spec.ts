@@ -16,6 +16,7 @@ import { ConfigService } from "@nestjs/config";
 import { AuthService } from "./auth.service";
 import { MailService } from "../common/mail/mail.service";
 import { OpsNotificationService } from "../common/mail/ops-notification.service";
+import { WhatsAppService } from "../common/mail/whatsapp.service";
 import { PrismaService } from "../prisma/prisma.service";
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -53,9 +54,15 @@ const buildAuth = (opsMail: { sendMail: jest.Mock; isConfigured?: boolean }) => 
     isConfigured: opsMail.isConfigured ?? true,
     sendMail: opsMail.sendMail,
   };
+  // ...plus its own WhatsApp twin whose sendText behaviour is recorded.
+  const opsWa = {
+    isConfigured: true,
+    sendText: jest.fn().mockResolvedValue(undefined),
+  };
   const opsService = new OpsNotificationService(
     { get: jest.fn(() => undefined) } as unknown as ConfigService,
     opsMailer as unknown as MailService,
+    opsWa as unknown as WhatsAppService,
     { customer: { findUnique: jest.fn() } } as unknown as PrismaService
   );
 
@@ -96,13 +103,13 @@ const buildAuth = (opsMail: { sendMail: jest.Mock; isConfigured?: boolean }) => 
   } as any;
   const response = { cookie: jest.fn(), setHeader: jest.fn() } as any;
 
-  return { auth, prisma, tx, opsMailer };
+  return { auth, prisma, tx, opsMailer, opsWa };
 };
 
 describe("AuthService.signupDriver — ops notification hook", () => {
   it("after the User+Driver tx commits (WAITLISTED), one ops email goes to BOTH inboxes with the key details", async () => {
     const opsSend = jest.fn().mockResolvedValue(undefined);
-    const { auth, tx, opsMailer } = buildAuth({ sendMail: opsSend });
+    const { auth, tx, opsMailer, opsWa } = buildAuth({ sendMail: opsSend });
 
     const result = await auth.signupDriver(
       DTO as any,
@@ -137,11 +144,19 @@ describe("AuthService.signupDriver — ops notification hook", () => {
     expect(arg.text).toContain("Contact phone: +1 408 555 0144");
     expect(arg.text).toContain("Preferred city: Los Angeles");
     expect(arg.text).toContain("Home ZIP: 90012");
+
+    // WhatsApp channel: ONE message to the ops phone with the same details.
+    expect(opsWa.sendText).toHaveBeenCalledTimes(1);
+    expect(opsWa.sendText.mock.calls[0][0]).toBe("+14243132168");
+    expect(opsWa.sendText.mock.calls[0][1]).toContain(
+      "*New independent driver application — Chris Driver*"
+    );
+    expect(opsWa.sendText.mock.calls[0][1]).toContain("Home ZIP: 90012");
   });
 
   it("a failing SMTP send NEVER breaks the signup (fire-and-forget)", async () => {
     const opsSend = jest.fn().mockRejectedValue(new Error("SMTP down"));
-    const { auth } = buildAuth({ sendMail: opsSend });
+    const { auth, opsWa } = buildAuth({ sendMail: opsSend });
 
     const result = await auth.signupDriver(
       DTO as any,
@@ -159,5 +174,8 @@ describe("AuthService.signupDriver — ops notification hook", () => {
         String(call[0].subject).startsWith("New independent driver application")
       )
     ).toHaveLength(1);
+
+    // Channel independence: email failed, WhatsApp still delivered.
+    expect(opsWa.sendText).toHaveBeenCalledTimes(1);
   });
 });
