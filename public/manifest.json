@@ -64,6 +64,7 @@
       "purpose": "maskable"
     }
   ],
+  "id": "/",
   "start_url": "/?source=pwa",
   "display": "standalone",
   "orientation": "portrait-primary",
