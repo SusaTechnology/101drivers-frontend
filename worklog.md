@@ -3628,3 +3628,20 @@ Stage Summary:
 - VALIDATE: live-born creates (QUOTED/LISTED/BOOKED/ACTIVE); DRAFT→LISTED publish; EXPIRED→live reactivation; actual pickup address/coord changes on non-finished deliveries.
 - NEVER: LISTED→BOOKED (driver books) and every status change after booking (incl. expiry sweeps, cancels, disputes); QUOTED→LISTED (the quote was the gate); finished history edits; unchanged pickup values echoed back by forms.
 - Spec rebuilt around the trigger matrix: 19 tests. Suite 33 failed / 548 passed = same 33 pre-existing better-auth failures as baseline, +19 passing. Build green. Tested BEFORE push.
+
+---
+Task ID: 108
+Agent: main (Z.ai)
+Task: Complete Technical Assessment — packaging the existing PWA for Google Play (ANALYSIS-ONLY), plus owner question: can the technical parts be done in this repo without disturbing the code, and what are the non-technical (owner) steps.
+
+Work Log:
+- Found the full draft report (1,120 lines, 16 chapters + 5 appendices, 9 Mermaid diagrams) already assembled in a previous session at download/ANDROID_PWA_PLAYSTORE_MIGRATION_PLAN.md but never validated, never placed in the repo, never logged.
+- Validation: scripts/validate_android_report.py extended to accept a path argument; report PASSES (all 16 chapter headings + A–E appendices present, 9 well-formed mermaid blocks, zero placeholders, all key refs present: manifest.json, sw.js, index.html:604-617, cors-cookie.util.ts, auth-client.ts, com.drivers101.app, API 36, August 31 2026, 12 testers).
+- Independent re-verification of the three date-sensitive Play requirements against official sources on 2026-12-31 (all confirmed current): (1) target API 36 (Android 16) mandatory for new apps/updates since Aug 31 2026 — support.google.com answer/11926878; (2) 12 testers x 14 days closed test for personal accounts created after Nov 13 2023 — answer/14151465 (20-tester references are the pre-Dec-2024 rule); (3) account deletion policy: in-app deletion + external web resource + Data safety disclosure — answer/13327111. Report's citations and dates are correct.
+- Repo spot-checks confirming the report's core [VERIFIED] claims: public/manifest.json (8 icons + maskable 192/512, standalone, portrait), public/sw.js v5.3 per-deploy BUILD_ID network-first design, index.html SW registration ~604-617, src/lib/betterAuth/auth-client.ts (better-auth/react + bearer() plugin + credentials include — cookie+Bearer dual path), backend/src/common/cors-cookie.util.ts (origin allowlist 101drivers.com, ROOT_DOMAIN-pinned cookie domain default), NO twa-manifest.json / assetlinks.json / android dir in repo (correctly reported as absent), account-deletion capability absent repo-wide.
+- Restored the recurring unstaged deletion of backend/src/upload/* (git checkout, per Task 102/107 precedent) to keep the tree clean.
+- Placed the report at the repo root (its intended location per validator + spec); owner answered: same-repo isolated android/ wrapper (Appendix C) is safe — no separate repo required; keystores stay outside the repo; separate-repo criteria documented.
+- DELIVERABLE: ANDROID_PWA_PLAYSTORE_MIGRATION_PLAN.md at repo root (this commit) — recommended architecture: Bubblewrap TWA; only mandatory web-repo change is public/.well-known/assetlinks.json after signing exists; optional one-line manifest "id"; everything in src/ and backend/ stays untouched (protective list §13.2); the single policy gap requiring product work is account deletion (§10.3, Phase 8 gate).
+
+Stage Summary:
+- PWA-to-Play assessment delivered, validated and committed as docs only. Nothing implemented: no code, schema, dependency, env, or deploy change. Owner-facing split: technical = report Phases 1-7 (wrapper, signing, DAL, testing) executed in this repo; non-technical = Play Console account/listing/forms (Data safety, IARC rating, privacy policy deletion clause, closed test if personal account, $25 fee, identity verification).
